@@ -1,0 +1,377 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum PostType {
+  POST
+  CAROUSEL
+  REEL
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  POST_SHARE
+  STORY_REPLY
+  HEART
+}
+
+enum NotificationType {
+  LIKE
+  COMMENT
+  REPLY
+  COMMENT_LIKE
+  FOLLOW
+  STORY_LIKE
+  MENTION
+}
+
+model User {
+  id                     String   @id @default(cuid())
+  username               String   @unique
+  email                  String   @unique
+  passwordHash           String   @map("password_hash")
+  fullName               String   @map("full_name")
+  bio                    String?  @db.Text
+  website                String?
+  avatarUrl              String   @map("avatar_url")
+  isVerified             Boolean  @default(false) @map("is_verified")
+  isPrivate              Boolean  @default(false) @map("is_private")
+  gender                 String?
+  themePreference        String   @default("dark") @map("theme_preference")
+  languagePreference     String   @default("zh-CN") @map("language_preference")
+  showThreadsBadge       Boolean  @default(true) @map("show_threads_badge")
+  isAiProfile            Boolean  @default(false) @map("is_ai_profile")
+  showAccountSuggestions Boolean  @default(true) @map("show_account_suggestions")
+  hideLikeAndShareCounts Boolean  @default(false) @map("hide_like_and_share_counts")
+  settingsJson           Json?    @map("settings_json")
+  createdAt              DateTime @default(now()) @map("created_at")
+  updatedAt              DateTime @updatedAt @map("updated_at")
+
+  posts             Post[]
+  likes             Like[]
+  comments          Comment[]
+  commentLikes      CommentLike[]
+  bookmarks         Bookmark[]
+  stories           Story[]
+  storyViews        StoryView[]
+  followers         Follow[]                  @relation("UserFollowers")
+  following         Follow[]                  @relation("UserFollowing")
+  conversations     ConversationParticipant[]
+  sentMessages      Message[]
+  notificationsRecv Notification[]            @relation("NotificationRecipient")
+  notificationsSent Notification[]            @relation("NotificationActor")
+  searchHistories   SearchHistory[]
+  closeFriends      CloseFriend[]             @relation("CloseFriendOwner")
+  closeFriendOf     CloseFriend[]             @relation("CloseFriendTarget")
+  blockedUsers      BlockedUser[]             @relation("BlockerUser")
+  blockedByUsers    BlockedUser[]             @relation("BlockedTarget")
+
+  @@index([username])
+  @@index([fullName])
+  @@map("users")
+}
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String   @map("follower_id")
+  followingId String   @map("following_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  follower  User @relation("UserFollowing", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("UserFollowers", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+  @@map("follows")
+}
+
+model Post {
+  id              String   @id @default(cuid())
+  authorId        String   @map("author_id")
+  type            PostType @default(POST)
+  caption         String?  @db.Text
+  location        String?
+  aspectRatio     String   @default("1:1") @map("aspect_ratio")
+  audioName       String?  @map("audio_name")
+  hideLikeCount   Boolean  @default(false) @map("hide_like_count")
+  disableComments Boolean  @default(false) @map("disable_comments")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  media         PostMedia[]
+  likes         Like[]
+  comments      Comment[]
+  bookmarks     Bookmark[]
+  hashtags      PostHashtag[]
+  notifications Notification[]
+  sharedIn      Message[]
+
+  @@index([authorId, createdAt(sort: Desc)])
+  @@index([type, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("posts")
+}
+
+model PostMedia {
+  id           String    @id @default(cuid())
+  postId       String    @map("post_id")
+  mediaUrl     String    @map("media_url")
+  thumbnailUrl String?   @map("thumbnail_url")
+  mediaType    MediaType @default(IMAGE) @map("media_type")
+  filterCss    String?   @map("filter_css")
+  altText      String?   @map("alt_text") @db.Text
+  width        Int       @default(1080)
+  height       Int       @default(1080)
+  durationSec  Float?    @map("duration_sec")
+  orderIndex   Int       @default(0) @map("order_index")
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId, orderIndex])
+  @@map("post_media")
+}
+
+model Like {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  postId    String   @map("post_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@index([postId])
+  @@map("likes")
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  postId    String   @map("post_id")
+  authorId  String   @map("author_id")
+  parentId  String?  @map("parent_id")
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  post          Post           @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent        Comment?       @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies       Comment[]      @relation("CommentReplies")
+  likes         CommentLike[]
+  notifications Notification[]
+
+  @@index([postId, createdAt])
+  @@index([parentId])
+  @@map("comments")
+}
+
+model CommentLike {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  commentId String   @map("comment_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comment Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, commentId])
+  @@index([commentId])
+  @@map("comment_likes")
+}
+
+model Bookmark {
+  id             String   @id @default(cuid())
+  userId         String   @map("user_id")
+  postId         String   @map("post_id")
+  collectionName String   @default("All Posts") @map("collection_name")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, postId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("bookmarks")
+}
+
+model Story {
+  id         String    @id @default(cuid())
+  authorId   String    @map("author_id")
+  mediaUrl   String    @map("media_url")
+  mediaType  MediaType @default(IMAGE) @map("media_type")
+  caption    String?   @db.Text
+  bgGradient String?   @map("bg_gradient")
+  expiresAt  DateTime  @map("expires_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  author   User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  views    StoryView[]
+  messages Message[]
+
+  @@index([authorId, expiresAt])
+  @@index([expiresAt])
+  @@map("stories")
+}
+
+model StoryView {
+  id       String   @id @default(cuid())
+  storyId  String   @map("story_id")
+  viewerId String   @map("viewer_id")
+  liked    Boolean  @default(false)
+  viewedAt DateTime @default(now()) @map("viewed_at")
+
+  story  Story @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  viewer User  @relation(fields: [viewerId], references: [id], onDelete: Cascade)
+
+  @@unique([storyId, viewerId])
+  @@index([viewerId])
+  @@map("story_views")
+}
+
+model Conversation {
+  id        String   @id @default(cuid())
+  isGroup   Boolean  @default(false) @map("is_group")
+  title     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  participants ConversationParticipant[]
+  messages     Message[]
+
+  @@index([updatedAt(sort: Desc)])
+  @@map("conversations")
+}
+
+model ConversationParticipant {
+  id             String   @id @default(cuid())
+  conversationId String   @map("conversation_id")
+  userId         String   @map("user_id")
+  lastReadAt     DateTime @default(now()) @map("last_read_at")
+  joinedAt       DateTime @default(now()) @map("joined_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([userId])
+  @@map("conversation_participants")
+}
+
+model Message {
+  id             String      @id @default(cuid())
+  conversationId String      @map("conversation_id")
+  senderId       String      @map("sender_id")
+  content        String?     @db.Text
+  mediaUrl       String?     @map("media_url")
+  sharedPostId   String?     @map("shared_post_id")
+  storyId        String?     @map("story_id")
+  messageType    MessageType @default(TEXT) @map("message_type")
+  isLiked        Boolean     @default(false) @map("is_liked")
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  sharedPost   Post?        @relation(fields: [sharedPostId], references: [id], onDelete: SetNull)
+  story        Story?       @relation(fields: [storyId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  recipientId String           @map("recipient_id")
+  actorId     String           @map("actor_id")
+  type        NotificationType
+  postId      String?          @map("post_id")
+  commentId   String?          @map("comment_id")
+  isRead      Boolean          @default(false) @map("is_read")
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  recipient User     @relation("NotificationRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  actor     User     @relation("NotificationActor", fields: [actorId], references: [id], onDelete: Cascade)
+  post      Post?    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  comment   Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, isRead, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model Hashtag {
+  id        String        @id @default(cuid())
+  name      String        @unique
+  createdAt DateTime      @default(now()) @map("created_at")
+  posts     PostHashtag[]
+
+  @@index([name])
+  @@map("hashtags")
+}
+
+model PostHashtag {
+  postId    String @map("post_id")
+  hashtagId String @map("hashtag_id")
+
+  post    Post    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  hashtag Hashtag @relation(fields: [hashtagId], references: [id], onDelete: Cascade)
+
+  @@id([postId, hashtagId])
+  @@index([hashtagId])
+  @@map("post_hashtags")
+}
+
+model SearchHistory {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  query     String
+  targetId  String?  @map("target_id")
+  type      String   @default("user")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("search_history")
+}
+
+model CloseFriend {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  friendId  String   @map("friend_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user   User @relation("CloseFriendOwner", fields: [userId], references: [id], onDelete: Cascade)
+  friend User @relation("CloseFriendTarget", fields: [friendId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, friendId])
+  @@index([userId])
+  @@index([friendId])
+  @@map("close_friends")
+}
+
+model BlockedUser {
+  id        String   @id @default(cuid())
+  blockerId String   @map("blocker_id")
+  blockedId String   @map("blocked_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  blocker User @relation("BlockerUser", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked User @relation("BlockedTarget", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockerId])
+  @@index([blockedId])
+  @@map("blocked_users")
+}
