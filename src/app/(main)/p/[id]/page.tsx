@@ -2,9 +2,9 @@
 
 import React, { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
-import Link from "next/link";
 import { useApp } from "@/context/AppContext";
 import { FeedPostCard } from "@/components/feed/FeedPostCard";
+import { NotFoundView } from "@/components/common/NotFoundView";
 import { SettingsBackChevronIcon } from "@/components/icons/SettingsIcons";
 import type { PostDTO } from "@/types/instagram";
 
@@ -23,6 +23,15 @@ export default function SinglePostPage() {
       .finally(() => setLoading(false));
   }, [params.id]);
 
+  if (!loading && !post) {
+    return (
+      <NotFoundView
+        title={t.feed.postNotFound}
+        backLabel={t.feed.returnToFeed}
+      />
+    );
+  }
+
   return (
     <div className="w-full max-w-[520px] mx-auto px-0 md:px-4 pt-0 md:pt-8 pb-8">
       {/* Official 44px Mobile Post Header */}
@@ -39,16 +48,9 @@ export default function SinglePostPage() {
         <span className="w-8" />
       </header>
 
-      {loading ? (
+      {loading || !post ? (
         <div className="px-4 md:px-0 py-6">
           <div className="aspect-square rounded ig-skeleton" />
-        </div>
-      ) : !post ? (
-        <div className="py-24 text-center px-4">
-          <h1 className="text-xl font-semibold mb-2">{t.feed.postNotFound}</h1>
-          <Link href="/" className="text-sm font-semibold text-[var(--ig-link-text)]">
-            {t.feed.returnToFeed}
-          </Link>
         </div>
       ) : (
         <FeedPostCard post={post} />

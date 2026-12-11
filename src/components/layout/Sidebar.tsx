@@ -13,6 +13,8 @@ import {
   MessengerIcon,
   HeartIcon,
   CreateIcon,
+  CreatePostGridIcon,
+  CreateStoryDashedIcon,
   MoreMenuIcon,
   AlsoFromMetaIcon,
   ThreadsIcon,
@@ -49,14 +51,16 @@ export function Sidebar() {
   } = useApp();
 
   const [hovered, setHovered] = useState(false);
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [metaOpen, setMetaOpen] = useState(false);
   const [moreSubmenu, setMoreSubmenu] = useState<null | "switch" | "language">(null);
   const [demoAccounts, setDemoAccounts] = useState<UserSummary[]>([]);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const createRef = useRef<HTMLDivElement>(null);
 
   const isDirectPage = pathname.startsWith("/direct");
-  const isExpanded = (hovered || moreOpen || metaOpen) && !activeDrawer && !isDirectPage;
+  const isExpanded = (hovered || moreOpen || metaOpen || createMenuOpen) && !activeDrawer && !isDirectPage;
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -64,6 +68,9 @@ export function Sidebar() {
         setMoreOpen(false);
         setMetaOpen(false);
         setMoreSubmenu(null);
+      }
+      if (createRef.current && !createRef.current.contains(e.target as Node)) {
+        setCreateMenuOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -86,7 +93,7 @@ export function Sidebar() {
   };
 
   const navItemBase =
-    "group flex items-center gap-4 w-full h-[48px] rounded-[8px] px-3 my-1 transition-colors duration-150 hover:bg-[var(--ig-hover-bg)] text-[16px] leading-[22px] whitespace-nowrap overflow-hidden";
+    "group flex items-center gap-4 w-full h-[56px] rounded-[8px] px-3 transition-colors duration-150 hover:bg-[var(--ig-hover-bg)] text-[17px] leading-[20px] whitespace-nowrap overflow-hidden";
 
   const isHome = pathname === "/" && !activeDrawer;
   const isReels = pathname.startsWith("/reels") && !activeDrawer;
@@ -99,7 +106,7 @@ export function Sidebar() {
     <aside
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => {
-        if (!moreOpen && !metaOpen) setHovered(false);
+        if (!moreOpen && !metaOpen && !createMenuOpen) setHovered(false);
       }}
       className={`hidden md:flex flex-col justify-between fixed top-0 left-0 bottom-0 z-40 bg-[var(--ig-primary-bg)] px-3 pt-6 pb-5 transition-[width,box-shadow] duration-200 ease-out ${
         isExpanded ? "w-[238px]" : "w-[72px]"
@@ -113,7 +120,7 @@ export function Sidebar() {
         <Link
           href="/"
           onClick={() => setActiveDrawer(null)}
-          className="flex items-center h-[48px] px-3 rounded-[8px] hover:bg-[var(--ig-hover-bg)] transition-colors"
+          className="flex items-center h-[56px] px-3 rounded-[8px] hover:bg-[var(--ig-hover-bg)] transition-colors"
           aria-label="Instagram"
         >
           <InstagramLogoIcon size={24} className="shrink-0" />
@@ -217,29 +224,66 @@ export function Sidebar() {
           </span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            if (!user) {
-              router.push("/login");
-              return;
-            }
-            setActiveDrawer(null);
-            openCreateModal("post");
-          }}
-          className={navItemBase}
-        >
-          <span className="shrink-0 transition-transform duration-150 group-hover:scale-105">
-            <CreateIcon size={24} />
-          </span>
-          <span
-            className={`transition-opacity duration-150 ${
-              isExpanded ? "opacity-100" : "opacity-0 pointer-events-none"
-            }`}
+        <div ref={createRef} className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              if (!user) {
+                router.push("/login");
+                return;
+              }
+              setActiveDrawer(null);
+              setCreateMenuOpen((o) => !o);
+            }}
+            className={`${navItemBase} ${createMenuOpen ? "bg-[var(--ig-hover-bg)]" : ""}`}
           >
-            {t.nav.create}
-          </span>
-        </button>
+            <span className="shrink-0 transition-transform duration-150 group-hover:scale-105">
+              <CreateIcon size={24} />
+            </span>
+            <span
+              className={`transition-opacity duration-150 ${
+                isExpanded ? "opacity-100" : "opacity-0 pointer-events-none"
+              } ${createMenuOpen ? "font-bold" : "font-normal"}`}
+            >
+              {t.nav.create}
+            </span>
+          </button>
+
+          {createMenuOpen && (
+            <div
+              role="menu"
+              className="absolute left-2 top-[58px] z-50 w-[200px] rounded-[12px] bg-[var(--ig-menu-bg)] border border-[var(--ig-subtle-border)] overflow-hidden divide-y divide-[var(--ig-elevated-separator)]"
+              style={{ boxShadow: "var(--ig-shadow)" }}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setCreateMenuOpen(false);
+                  setHovered(false);
+                  openCreateModal("post");
+                }}
+                className="flex items-center justify-between w-full h-[46px] px-4 text-[15px] text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-bg)] transition-colors"
+              >
+                <span>{t.profile.posts}</span>
+                <CreatePostGridIcon size={20} />
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setCreateMenuOpen(false);
+                  setHovered(false);
+                  openCreateModal("story");
+                }}
+                className="flex items-center justify-between w-full h-[46px] px-4 text-[15px] text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-bg)] transition-colors"
+              >
+                <span>{t.createModal.storyShort}</span>
+                <CreateStoryDashedIcon size={20} />
+              </button>
+            </div>
+          )}
+        </div>
 
         <Link
           href={user ? `/${user.username}` : "/login"}
@@ -315,7 +359,7 @@ export function Sidebar() {
         {/* More Popover Menu (with Language Switcher + Theme Switcher + Account Switcher) */}
         {moreOpen && (
           <div
-            className="absolute bottom-[114px] left-1 w-[266px] rounded-2xl bg-[var(--ig-menu-bg)] border border-[var(--ig-subtle-border)] py-2 z-50"
+            className="absolute bottom-[118px] left-1 w-[266px] rounded-2xl bg-[var(--ig-menu-bg)] border border-[var(--ig-subtle-border)] py-2 z-50"
             style={{ boxShadow: "var(--ig-shadow)" }}
           >
             {moreSubmenu === null ? (
@@ -333,7 +377,7 @@ export function Sidebar() {
                 </Link>
 
                 <Link
-                  href={user ? `/${user.username}` : "/login"}
+                  href={user ? "/accounts/your_activity" : "/login"}
                   onClick={() => {
                     setMoreOpen(false);
                     setHovered(false);
@@ -386,14 +430,17 @@ export function Sidebar() {
                   </span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setMoreOpen(false)}
+                <Link
+                  href="/settings/help"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setHovered(false);
+                  }}
                   className="flex items-center gap-3 w-[calc(100%-16px)] px-4 py-3 hover:bg-[var(--ig-hover-bg)] mx-2 rounded-lg text-[14px]"
                 >
                   <ReportIcon size={18} />
                   <span>{t.more.reportProblem}</span>
-                </button>
+                </Link>
 
                 <div className="h-[6px] bg-[var(--ig-elevated-separator)] my-1.5 opacity-45" />
 

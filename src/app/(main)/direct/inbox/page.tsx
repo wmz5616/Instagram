@@ -6,6 +6,8 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import { AccountSwitcherModal } from "@/components/common/AccountSwitcherModal";
+import { NoteComposerModal } from "@/components/direct/NoteComposerModal";
+import { NewMessageModal } from "@/components/direct/NewMessageModal";
 import {
   NewMessageIcon,
   DirectEmptyPlaneIcon,
@@ -15,13 +17,19 @@ import {
   SearchIcon,
   ChevronDownIcon,
   VerifiedBadgeIcon,
-  CloseIcon,
   BackArrowIcon,
 } from "@/components/icons/InstagramIcons";
+import {
+  SettingsHideStoryIcon,
+  SettingsRightChevronIcon,
+  SettingsMoreInfoIcon,
+} from "@/components/icons/SettingsIcons";
 import { formatRelativeTime } from "@/lib/format";
-import type { ConversationDTO, MessageDTO, UserSummary } from "@/types/instagram";
+import type { ConversationDTO, MessageDTO, UserNoteDTO } from "@/types/instagram";
 
 const DM_EMOJIS = ["❤️", "😂", "🔥", "😍", "🙌", "👍", "✨", "🎉", "🙏", "😎"];
+
+type ListFolderView = "inbox" | "requests" | "hidden_requests";
 
 function InboxContent() {
   const router = useRouter();
@@ -36,7 +44,10 @@ function InboxContent() {
     locale,
   } = useApp();
 
+  const [folderView, setFolderView] = useState<ListFolderView>("inbox");
   const [conversations, setConversations] = useState<ConversationDTO[]>([]);
+  const [requests, setRequests] = useState<ConversationDTO[]>([]);
+  const [hiddenRequests, setHiddenRequests] = useState<ConversationDTO[]>([]);
   const [activeConvId, setActiveConvId] = useState<string | null>(
     searchParams.get("conv")
   );
@@ -47,11 +58,16 @@ function InboxContent() {
   const [filterText, setFilterText] = useState("");
   const [sending, setSending] = useState(false);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
 
   const [newChatOpen, setNewChatOpen] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [searchUsers, setSearchUsers] = useState<UserSummary[]>([]);
+
+  // Notes state (100% MySQL backed via /api/notes)
+  const [myNote, setMyNote] = useState<UserNoteDTO | null>(null);
+  const [peerNotes, setPeerNotes] = useState<UserNoteDTO[]>([]);
+  const [noteModalOpen, setNoteModalOpen] = useState(false);
+  const [viewingPeerNote, setViewingPeerNote] = useState<UserNoteDTO | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -60,12 +76,25 @@ function InboxContent() {
     const res = await fetch("/api/conversations", { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
-      const list: ConversationDTO[] = data.conversations || [];
-      setConversations(list);
-      const totalUnread = list.reduce((sum, c) => sum + c.unreadCount, 0);
+      const primaryList: ConversationDTO[] = data.conversations || [];
+      const reqList: ConversationDTO[] = data.requests || [];
+      const hiddenList: ConversationDTO[] = data.hiddenRequests || [];
+      setConversations(primaryList);
+      setRequests(reqList);
+      setHiddenRequests(hiddenList);
+      const totalUnread = primaryList.reduce((sum, c) => sum + c.unreadCount, 0);
       setUnreadMessages(totalUnread);
     }
     setLoadingConvs(false);
+  };
+
+  const loadNotes = async () => {
+    const res = await fetch("/api/notes", { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      setMyNote(data.myNote || null);
+      setPeerNotes(data.notes || []);
+    }
   };
 
   useEffect(() => {
@@ -74,7 +103,10 @@ function InboxContent() {
       return;
     }
     if (user) {
+      setActiveConvId(searchParams.get("conv"));
+      setFolderView("inbox");
       loadConversations();
+      loadNotes();
     }
   }, [user, authLoading]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -85,9 +117,10 @@ function InboxContent() {
 
   useEffect(() => {
     if (!activeConvId || !user) return;
+    setInfoOpen(false);
     setLoadingMsgs(true);
     fetch(`/api/conversations/${activeConvId}/messages`, { cache: "no-store" })
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : { messages: [] }))
       .then((data) => {
         setMessages(data.messages || []);
         setConversations((prev) =>
@@ -112,38 +145,45 @@ function InboxContent() {
     });
   }, [activeConvId, subscribeRealtimeMessage]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!newChatOpen) return;
-    const url = searchQuery.trim()
-      ? `/api/search?q=${encodeURIComponent(searchQuery.trim())}`
-      : "/api/auth/switch";
-    fetch(url)
-      .then((r) => r.json())
-      .then((data) => {
-        const list: UserSummary[] = data.users || data.accounts || [];
-        setSearchUsers(list.filter((u) => u.id !== user?.id));
-      })
-      .catch(() => {});
-  }, [newChatOpen, searchQuery, user?.id]);
+  const allConversations = [...conversations, ...requests, ...hiddenRequests];
+  const activeConv = allConversations.find((c) => c.id === activeConvId) ?? null;
+  const activePeer = activeConv?.otherUsers[0] ?? null;
+  const isActiveRequest =
+    activeConv?.folder === "request" || activeConv?.folder === "hidden_request";
 
-  const filteredConversations = filterText.trim()
-    ? conversations.filter((c) => {
-        const p = c.otherUsers[0];
-        const q = filterText.toLowerCase();
-        return (
-          p?.username.toLowerCase().includes(q) ||
-          p?.fullName.toLowerCase().includes(q)
-        );
-      })
-    : conversations;
+  const currentList =
+    folderView === "inbox"
+      ? conversations
+      : folderView === "requests"
+      ? requests
+      : hiddenRequests;
 
-  const activeConv = conversations.find((c) => c.id === activeConvId) || null;
-  const activePeer = activeConv?.otherUsers[0] || null;
+  const filteredList = currentList.filter((c) => {
+    if (!filterText.trim()) return true;
+    const q = filterText.toLowerCase();
+    return (
+      (c.title && c.title.toLowerCase().includes(q)) ||
+      c.otherUsers.some(
+        (u) =>
+          u.username.toLowerCase().includes(q) ||
+          u.fullName.toLowerCase().includes(q)
+      )
+    );
+  });
+
+  const getConversationTitle = (conv: ConversationDTO) => {
+    if (conv.title) return conv.title;
+    if (conv.otherUsers.length === 0) return "Instagram";
+    if (conv.isGroup && conv.otherUsers.length > 1) {
+      return conv.otherUsers.map((u) => u.fullName || u.username).join("、");
+    }
+    return conv.otherUsers[0].fullName || conv.otherUsers[0].username;
+  };
 
   const sendMessage = async (payload: {
     content?: string;
     mediaUrl?: string;
-    messageType?: string;
+    messageType?: "TEXT" | "IMAGE" | "HEART";
   }) => {
     if (!activeConvId || sending) return;
     setSending(true);
@@ -155,7 +195,9 @@ function InboxContent() {
       });
       if (res.ok) {
         const data = await res.json();
-        setMessages((prev) => [...prev, data.message]);
+        setMessages((prev) =>
+          prev.some((m) => m.id === data.message.id) ? prev : [...prev, data.message]
+        );
         setInputText("");
         setEmojiOpen(false);
         loadConversations();
@@ -168,205 +210,460 @@ function InboxContent() {
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || !activeConvId) return;
-    const fd = new FormData();
-    fd.append("folder", "messages");
-    fd.append("file", file);
-    const res = await fetch("/api/upload", { method: "POST", body: fd });
-    if (res.ok) {
-      const data = await res.json();
-      await sendMessage({ mediaUrl: data.file.url, messageType: "IMAGE" });
+    if (!file) return;
+    const form = new FormData();
+    form.append("file", file);
+    const up = await fetch("/api/upload", { method: "POST", body: form });
+    if (up.ok) {
+      const { url } = await up.json();
+      await sendMessage({ mediaUrl: url, messageType: "IMAGE" });
     }
     e.target.value = "";
   };
 
-  const toggleMessageLike = async (msgId: string) => {
+  const toggleMessageLike = async (messageId: string) => {
     setMessages((prev) =>
-      prev.map((m) => (m.id === msgId ? { ...m, isLiked: !m.isLiked } : m))
+      prev.map((m) => (m.id === messageId ? { ...m, isLiked: !m.isLiked } : m))
     );
-    await fetch(`/api/messages/${msgId}/like`, { method: "POST" });
+    await fetch(`/api/messages/${messageId}/like`, { method: "POST" });
   };
 
-  const startConversationWith = async (targetUserId: string) => {
+  const handleUnsendMessage = async (messageId: string) => {
+    setMessages((prev) => prev.filter((m) => m.id !== messageId));
+    await fetch(`/api/messages/${messageId}`, { method: "DELETE" });
+    loadConversations();
+  };
+
+  const startConversationWithUsers = async (targetUserIds: string[]) => {
     const res = await fetch("/api/conversations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ targetUserId }),
+      body: JSON.stringify(
+        targetUserIds.length === 1
+          ? { targetUserId: targetUserIds[0] }
+          : { targetUserIds }
+      ),
     });
     if (res.ok) {
       const { conversationId } = await res.json();
-      setNewChatOpen(false);
-      setSearchQuery("");
+      setFolderView("inbox");
       await loadConversations();
       setActiveConvId(conversationId);
     }
   };
 
+  const handleReplyPeerNote = async (peerUserId: string, replyText: string) => {
+    const res = await fetch("/api/conversations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetUserId: peerUserId }),
+    });
+    if (!res.ok) return;
+    const { conversationId } = await res.json();
+    await fetch(`/api/conversations/${conversationId}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content: replyText, messageType: "TEXT" }),
+    });
+    setFolderView("inbox");
+    await loadConversations();
+    setActiveConvId(conversationId);
+  };
+
+  const handleRequestAction = async (
+    conversationId: string,
+    action: "accept" | "delete" | "block" | "hide"
+  ) => {
+    const res = await fetch(`/api/conversations/${conversationId}/request`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    });
+    if (res.ok) {
+      setInfoOpen(false);
+      await loadConversations();
+      if (action === "accept") {
+        setFolderView("inbox");
+        setActiveConvId(conversationId);
+      } else {
+        setActiveConvId(null);
+      }
+    }
+  };
+
+  const handleBulkDeleteRequests = async (scope: "requests" | "hidden") => {
+    const res = await fetch(`/api/conversations/requests?scope=${scope}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      setActiveConvId(null);
+      await loadConversations();
+    }
+  };
+
   if (!user) return null;
+
+  const totalRequestCount = requests.length + hiddenRequests.length;
+
+  const renderConversationRow = (conv: ConversationDTO) => {
+    const peer = conv.otherUsers[0];
+    if (!peer) return null;
+    const isActive = conv.id === activeConvId;
+    const isMyLast = conv.lastMessage?.senderId === user.id;
+    const rawPreview =
+      conv.lastMessage?.messageType === "IMAGE"
+        ? t.direct.sentPhoto
+        : conv.lastMessage?.messageType === "POST_SHARE"
+        ? t.direct.sharedPost
+        : conv.lastMessage?.content || t.direct.startChat;
+    const preview = isMyLast && conv.lastMessage ? `${t.direct.youPrefix}${rawPreview}` : rawPreview;
+    const displayName = getConversationTitle(conv);
+
+    return (
+      <button
+        key={conv.id}
+        type="button"
+        onClick={() => setActiveConvId(conv.id)}
+        className={`w-full h-[72px] flex items-center justify-between gap-3 px-4 md:px-6 text-left transition-colors ${
+          isActive ? "bg-[var(--ig-secondary-bg)]" : "hover:bg-[var(--ig-hover-bg)]"
+        }`}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          {conv.isGroup && conv.otherUsers.length > 1 ? (
+            <div className="relative w-14 h-14 shrink-0">
+              <div className="absolute top-0 left-0">
+                <UserAvatar src={conv.otherUsers[0].avatarUrl} alt={conv.otherUsers[0].username} size={40} />
+              </div>
+              <div className="absolute bottom-0 right-0 rounded-full ring-2 ring-[var(--ig-primary-bg)]">
+                <UserAvatar src={conv.otherUsers[1].avatarUrl} alt={conv.otherUsers[1].username} size={40} />
+              </div>
+            </div>
+          ) : (
+            <UserAvatar src={peer.avatarUrl} alt={peer.username} size={56} />
+          )}
+
+          <div className="min-w-0">
+            <div className="flex items-center gap-1 text-[15px] leading-[20px] font-medium truncate">
+              <span className={`truncate ${conv.unreadCount > 0 ? "font-bold" : ""}`}>
+                {displayName}
+              </span>
+              {!conv.isGroup && peer.isVerified && <VerifiedBadgeIcon size={13} className="shrink-0" />}
+            </div>
+            <div
+              className={`flex items-center gap-1 text-[13px] mt-0.5 min-w-0 ${
+                conv.unreadCount > 0
+                  ? "font-semibold text-[var(--ig-primary-text)]"
+                  : "text-[var(--ig-secondary-text)]"
+              }`}
+            >
+              <span className="truncate">{preview}</span>
+              <span className="shrink-0">
+                · {formatRelativeTime(conv.updatedAt, locale)}
+              </span>
+            </div>
+          </div>
+        </div>
+        {conv.unreadCount > 0 && (
+          <span className="w-2.5 h-2.5 rounded-full bg-[var(--ig-primary-button)] shrink-0" />
+        )}
+      </button>
+    );
+  };
 
   return (
     <div className="h-[100dvh] md:h-screen flex bg-[var(--ig-primary-bg)] overflow-hidden">
+      {/* LEFT PANEL: Primary Inbox OR Message Requests OR Hidden Requests */}
       <div
         className={`w-full md:w-[400px] md:border-r border-[var(--ig-separator)] flex flex-col shrink-0 ${
           activeConvId ? "hidden md:flex" : "flex"
         }`}
       >
-        {/* Official 44px Mobile DM Header: <- back | centered username v | compose */}
-        <div className="md:hidden h-[44px] px-4 flex items-center justify-between shrink-0">
-          <Link
-            href="/"
-            aria-label={t.more.back}
-            className="w-8 h-8 flex items-center justify-center text-[var(--ig-primary-text)] active:opacity-60"
-          >
-            <BackArrowIcon size={24} />
-          </Link>
-          <button
-            type="button"
-            onClick={() => setSwitcherOpen(true)}
-            className="flex items-center gap-1 font-bold text-[20px] truncate max-w-[60%] active:opacity-65"
-          >
-            <span className="truncate">{user.username}</span>
-            <ChevronDownIcon size={13} className="shrink-0" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setNewChatOpen(true)}
-            className="w-8 h-8 flex items-center justify-center active:opacity-60"
-            title={t.direct.newMessage}
-          >
-            <NewMessageIcon size={24} />
-          </button>
-        </div>
-
-        {/* Desktop DM Header */}
-        <div className="hidden md:flex pt-8 pb-3 px-6 items-center justify-between shrink-0">
-          <button
-            type="button"
-            onClick={() => setSwitcherOpen(true)}
-            className="flex items-center gap-1.5 font-bold text-[20px] hover:opacity-75"
-          >
-            <span>{user.username}</span>
-            <ChevronDownIcon size={16} />
-          </button>
-          <button
-            type="button"
-            onClick={() => setNewChatOpen(true)}
-            className="p-1.5 hover:opacity-60"
-            title={t.direct.newMessage}
-          >
-            <NewMessageIcon size={24} />
-          </button>
-        </div>
-
-        <div className="px-4 md:px-5 pt-2 md:pt-0 pb-4">
-          <div className="relative flex items-center">
-            <span className="absolute left-3.5 text-[var(--ig-secondary-text)] pointer-events-none">
-              <SearchIcon size={16} />
-            </span>
-            <input
-              type="text"
-              name="dm-search"
-              value={filterText}
-              onChange={(e) => setFilterText(e.target.value)}
-              placeholder={t.direct.searchPlaceholder}
-              className="w-full h-[40px] pl-10 pr-4 rounded-full bg-[var(--ig-secondary-bg)] text-[14px] text-[var(--ig-primary-text)] placeholder:text-[var(--ig-secondary-text)] outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="px-5 pt-4 pb-3 flex items-start gap-4 overflow-x-auto no-scrollbar shrink-0">
-          <div className="flex flex-col items-center w-[96px] shrink-0 relative pt-7">
-            {/* Official 2026 Thought Bubble with cascading tail dots */}
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[96px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[var(--ig-secondary-text)] text-[12px] leading-[14px] px-2.5 py-2 rounded-[14px] shadow-md text-center z-10 line-clamp-2">
-              {t.direct.shareNote}
-              <span className="absolute -bottom-1 left-4 w-2.5 h-2.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
-              <span className="absolute -bottom-2.5 left-6 w-1.5 h-1.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
+        {folderView === "inbox" ? (
+          <>
+            {/* Official 44px Mobile DM Header: <- back | centered username v | compose */}
+            <div className="md:hidden h-[44px] px-4 flex items-center justify-between shrink-0">
+              <Link
+                href="/"
+                aria-label={t.more.back}
+                className="w-8 h-8 flex items-center justify-center text-[var(--ig-primary-text)] active:opacity-60"
+              >
+                <BackArrowIcon size={24} />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setSwitcherOpen(true)}
+                className="flex items-center gap-1 font-bold text-[20px] leading-[28px] max-w-[65%] min-w-0 active:opacity-65"
+              >
+                <span className="truncate leading-[28px]">{user.username}</span>
+                <ChevronDownIcon size={13} className="shrink-0" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setNewChatOpen(true)}
+                className="w-8 h-8 flex items-center justify-center active:opacity-60"
+                title={t.direct.newMessage}
+                aria-label={t.direct.newMessage}
+              >
+                <NewMessageIcon size={24} />
+              </button>
             </div>
-            <UserAvatar src={user.avatarUrl} alt={user.username} size={74} />
-            <span className="text-[12px] text-[var(--ig-secondary-text)] mt-1.5 truncate w-full text-center">
-              {t.direct.yourNote}
-            </span>
-          </div>
-        </div>
 
-        <div className="px-6 py-2.5 flex items-center justify-between">
-          <span className="font-bold text-[16px]">{t.direct.messages}</span>
-          <span className="text-[14px] font-semibold text-[var(--ig-secondary-text)]">
-            {t.direct.requests}
-          </span>
-        </div>
-
-        <div className="flex-1 overflow-y-auto">
-          {loadingConvs ? (
-            <div className="px-6 space-y-4 py-3">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="flex items-center gap-3">
-                  <div className="w-14 h-14 rounded-full ig-skeleton" />
-                  <div className="flex-1 space-y-2">
-                    <div className="h-3.5 w-28 rounded ig-skeleton" />
-                    <div className="h-3 w-44 rounded ig-skeleton" />
-                  </div>
-                </div>
-              ))}
+            {/* Desktop DM Header */}
+            <div className="hidden md:flex pt-8 pb-3 px-6 items-center justify-between shrink-0">
+              <button
+                type="button"
+                onClick={() => setSwitcherOpen(true)}
+                className="flex items-center gap-1.5 font-bold text-[20px] leading-[28px] hover:opacity-75"
+              >
+                <span>{user.username}</span>
+                <ChevronDownIcon size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setNewChatOpen(true)}
+                className="p-1.5 hover:opacity-60"
+                title={t.direct.newMessage}
+                aria-label={t.direct.newMessage}
+              >
+                <NewMessageIcon size={24} />
+              </button>
             </div>
-          ) : filteredConversations.length === 0 ? (
-            <div className="px-6 py-12 text-center text-sm text-[var(--ig-secondary-text)]">
-              {t.direct.emptyList}
-            </div>
-          ) : (
-            filteredConversations.map((conv) => {
-              const peer = conv.otherUsers[0];
-              if (!peer) return null;
-              const isActive = conv.id === activeConvId;
-              const preview =
-                conv.lastMessage?.messageType === "IMAGE"
-                  ? t.direct.sentPhoto
-                  : conv.lastMessage?.messageType === "POST_SHARE"
-                  ? t.direct.sharedPost
-                  : conv.lastMessage?.content || t.direct.startChat;
 
-              return (
-                <button
-                  key={conv.id}
-                  type="button"
-                  onClick={() => setActiveConvId(conv.id)}
-                  className={`w-full h-[72px] flex items-center justify-between gap-3 px-6 text-left transition-colors ${
-                    isActive ? "bg-[var(--ig-secondary-bg)]" : "hover:bg-[var(--ig-hover-bg)]"
+            {/* Search Input */}
+            <div className="px-4 md:px-5 pt-2 md:pt-0 pb-3">
+              <div className="relative flex items-center">
+                <span className="absolute left-3.5 text-[var(--ig-secondary-text)] pointer-events-none">
+                  <SearchIcon size={16} />
+                </span>
+                <input
+                  type="text"
+                  name="dm-search"
+                  value={filterText}
+                  onChange={(e) => setFilterText(e.target.value)}
+                  placeholder={t.direct.searchPlaceholder}
+                  className="w-full h-[40px] pl-10 pr-4 rounded-full bg-[var(--ig-secondary-bg)] text-[14px] text-[var(--ig-primary-text)] placeholder:text-[var(--ig-secondary-text)] outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Official 2026 Interactive Notes Tray (Own Note + Followed Creators' Notes) */}
+            <div className="px-4 md:px-5 pt-3 pb-3 flex items-start gap-4 overflow-x-auto no-scrollbar shrink-0">
+              {/* Own Note Button */}
+              <button
+                type="button"
+                onClick={() => {
+                  setViewingPeerNote(null);
+                  setNoteModalOpen(true);
+                }}
+                className="flex flex-col items-center w-[94px] shrink-0 relative pt-8 group cursor-pointer"
+              >
+                <div
+                  className={`absolute top-0 left-1/2 -translate-x-1/2 w-[94px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[12px] leading-[15px] px-2.5 py-2 rounded-[14px] shadow-md text-center z-10 line-clamp-2 transition-transform group-hover:scale-[1.03] ${
+                    myNote ? "text-[var(--ig-primary-text)] font-medium" : "text-[var(--ig-secondary-text)]"
                   }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <UserAvatar src={peer.avatarUrl} alt={peer.username} size={56} />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1 text-[14px] font-medium truncate">
-                        <span className={conv.unreadCount > 0 ? "font-bold" : ""}>
-                          {peer.fullName || peer.username}
-                        </span>
-                        {peer.isVerified && <VerifiedBadgeIcon size={12} />}
-                      </div>
-                      <div
-                        className={`flex items-center gap-1 text-[13px] mt-0.5 min-w-0 ${
-                          conv.unreadCount > 0
-                            ? "font-semibold text-[var(--ig-primary-text)]"
-                            : "text-[var(--ig-secondary-text)]"
-                        }`}
-                      >
-                        <span className="truncate">{preview}</span>
-                        <span className="shrink-0">
-                          · {formatRelativeTime(conv.updatedAt, locale)}
-                        </span>
+                  {myNote ? myNote.text : t.direct.shareNote}
+                  <span className="absolute -bottom-1 left-4 w-2.5 h-2.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
+                  <span className="absolute -bottom-2.5 left-6 w-1.5 h-1.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
+                </div>
+                <div
+                  className={`rounded-full p-[2px] ${
+                    myNote?.audience === "close_friends" ? "ring-2 ring-emerald-500" : ""
+                  }`}
+                >
+                  <UserAvatar src={user.avatarUrl} alt={user.username} size={74} />
+                </div>
+                <span className="text-[12px] text-[var(--ig-secondary-text)] mt-1.5 truncate w-full text-center">
+                  {t.direct.yourNote}
+                </span>
+              </button>
+
+              {/* Followed Users' Active 24h Notes */}
+              {peerNotes.map((note) => (
+                <button
+                  key={note.user.id}
+                  type="button"
+                  onClick={() => {
+                    setViewingPeerNote(note);
+                    setNoteModalOpen(true);
+                  }}
+                  className="flex flex-col items-center w-[94px] shrink-0 relative pt-8 group cursor-pointer"
+                >
+                  <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[94px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[var(--ig-primary-text)] text-[12px] leading-[15px] font-medium px-2.5 py-2 rounded-[14px] shadow-md text-center z-10 line-clamp-2 transition-transform group-hover:scale-[1.03]">
+                    {note.text}
+                    <span className="absolute -bottom-1 left-4 w-2.5 h-2.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
+                    <span className="absolute -bottom-2.5 left-6 w-1.5 h-1.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
+                  </div>
+                  <div
+                    className={`rounded-full p-[2px] ${
+                      note.audience === "close_friends" ? "ring-2 ring-emerald-500" : ""
+                    }`}
+                  >
+                    <UserAvatar src={note.user.avatarUrl} alt={note.user.username} size={74} />
+                  </div>
+                  <span className="text-[12px] text-[var(--ig-primary-text)] mt-1.5 truncate w-full text-center">
+                    {note.user.fullName || note.user.username}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {/* Section Row: 消息 | 陌生消息 (interactive!) */}
+            <div className="px-4 md:px-6 py-2.5 flex items-center justify-between shrink-0">
+              <span className="font-bold text-[16px]">{t.direct.messages}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setFolderView("requests");
+                  setActiveConvId(null);
+                }}
+                className="text-[14px] font-semibold text-[var(--ig-secondary-text)] hover:text-[var(--ig-primary-text)] transition-colors cursor-pointer"
+              >
+                {t.direct.requests}
+                {totalRequestCount > 0 ? ` (${totalRequestCount})` : ""}
+              </button>
+            </div>
+
+            {/* Primary Conversations List */}
+            <div className="flex-1 overflow-y-auto">
+              {loadingConvs ? (
+                <div className="px-6 space-y-4 py-3">
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="flex items-center gap-3">
+                      <div className="w-14 h-14 rounded-full ig-skeleton" />
+                      <div className="flex-1 space-y-2">
+                        <div className="h-3.5 w-28 rounded ig-skeleton" />
+                        <div className="h-3 w-44 rounded ig-skeleton" />
                       </div>
                     </div>
-                  </div>
-                  {conv.unreadCount > 0 && (
-                    <span className="w-2.5 h-2.5 rounded-full bg-[var(--ig-primary-button)] shrink-0" />
-                  )}
-                </button>
-              );
-            })
-          )}
-        </div>
+                  ))}
+                </div>
+              ) : filteredList.length === 0 ? (
+                <div className="px-6 py-12 text-center text-sm text-[var(--ig-secondary-text)]">
+                  {t.direct.emptyList}
+                </div>
+              ) : (
+                filteredList.map(renderConversationRow)
+              )}
+            </div>
+          </>
+        ) : folderView === "requests" ? (
+          /* OFFICIAL MESSAGE REQUESTS VIEW (`<- 陌生消息`) */
+          <>
+            <div className="h-[52px] md:h-[68px] px-4 md:px-5 flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setFolderView("inbox");
+                  setActiveConvId(null);
+                }}
+                aria-label={t.more.back}
+                className="w-8 h-8 -ml-1 flex items-center justify-center text-[var(--ig-primary-text)] active:opacity-60"
+              >
+                <BackArrowIcon size={24} />
+              </button>
+              <h2 className="text-[20px] leading-[26px] font-bold text-[var(--ig-primary-text)]">
+                {t.direct.requests}
+              </h2>
+            </div>
+
+            {/* Official Hidden Requests Drill-Down Row */}
+            <button
+              type="button"
+              onClick={() => {
+                setFolderView("hidden_requests");
+                setActiveConvId(null);
+              }}
+              className="flex items-center justify-between w-full px-4 md:px-6 py-3 hover:bg-[var(--ig-hover-bg)] transition-colors shrink-0"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-full bg-[var(--ig-secondary-bg)] flex items-center justify-center text-[var(--ig-primary-text)] shrink-0">
+                  <SettingsHideStoryIcon size={22} />
+                </div>
+                <span className="text-[15px] font-normal text-[var(--ig-primary-text)]">
+                  {t.direct.hiddenRequests}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-[var(--ig-secondary-text)]">
+                {hiddenRequests.length > 0 && (
+                  <span className="text-[14px]">{hiddenRequests.length}</span>
+                )}
+                <SettingsRightChevronIcon size={16} />
+              </div>
+            </button>
+
+            <div className="flex-1 overflow-y-auto">
+              {requests.length === 0 ? (
+                <div className="px-5 py-8 text-[14px] leading-[20px] text-[var(--ig-secondary-text)]">
+                  {t.direct.requestsEmptyDesc}
+                </div>
+              ) : (
+                requests.map(renderConversationRow)
+              )}
+            </div>
+
+            {/* Official Fixed Bottom Red Delete All Bar */}
+            <div className="h-[52px] border-t border-[var(--ig-separator)] flex items-center justify-center shrink-0">
+              <button
+                type="button"
+                disabled={requests.length === 0}
+                onClick={() => handleBulkDeleteRequests("requests")}
+                className="text-[15px] font-medium text-[var(--ig-destructive)] disabled:opacity-45 hover:opacity-80 cursor-pointer disabled:cursor-default"
+              >
+                {t.direct.deleteAllCount.replace("{count}", String(requests.length))}
+              </button>
+            </div>
+          </>
+        ) : (
+          /* OFFICIAL HIDDEN REQUESTS VIEW (`<- 隐藏的陌生消息`) */
+          <>
+            <div className="h-[52px] md:h-[68px] px-4 md:px-5 flex items-center gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setFolderView("requests");
+                  setActiveConvId(null);
+                }}
+                aria-label={t.more.back}
+                className="w-8 h-8 -ml-1 flex items-center justify-center text-[var(--ig-primary-text)] active:opacity-60"
+              >
+                <BackArrowIcon size={24} />
+              </button>
+              <h2 className="text-[20px] leading-[26px] font-bold text-[var(--ig-primary-text)]">
+                {t.direct.hiddenRequests}
+              </h2>
+            </div>
+
+            <div className="px-5 pb-3 text-center text-[13px] leading-[18px] text-[var(--ig-secondary-text)] shrink-0">
+              {t.direct.hiddenRequestsDesc}
+            </div>
+
+            <div className="flex-1 overflow-y-auto">
+              {hiddenRequests.length === 0 ? (
+                <div className="px-5 py-10 text-center text-[14px] text-[var(--ig-secondary-text)]">
+                  {t.direct.requestsEmptyDesc}
+                </div>
+              ) : (
+                hiddenRequests.map(renderConversationRow)
+              )}
+            </div>
+
+            {/* Official Fixed Bottom Red Delete Count Bar */}
+            <div className="h-[52px] border-t border-[var(--ig-separator)] flex items-center justify-center shrink-0">
+              <button
+                type="button"
+                disabled={hiddenRequests.length === 0}
+                onClick={() => handleBulkDeleteRequests("hidden")}
+                className="text-[15px] font-medium text-[var(--ig-destructive)] disabled:opacity-45 hover:opacity-80 cursor-pointer disabled:cursor-default"
+              >
+                {t.direct.deleteCount.replace("{count}", String(hiddenRequests.length))}
+              </button>
+            </div>
+          </>
+        )}
       </div>
 
+      {/* RIGHT PANEL: Chat Thread (or Empty State on Desktop) */}
       <div
         className={`flex-1 flex flex-col min-w-0 ${
           activeConvId ? "flex" : "hidden md:flex"
@@ -382,14 +679,15 @@ function InboxContent() {
             <button
               type="button"
               onClick={() => setNewChatOpen(true)}
-              className="h-[32px] px-4 rounded-[8px] bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] text-white text-[14px] font-semibold"
+              className="h-[34px] px-4 rounded-[8px] bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] text-white text-[14px] font-semibold"
             >
               {t.direct.sendMessage}
             </button>
           </div>
         ) : (
           <>
-            <div className="h-[56px] md:h-[75px] px-4 md:px-5 border-b border-[var(--ig-separator)] flex items-center justify-between shrink-0">
+            {/* Thread Header */}
+            <div className="h-[56px] md:h-[75px] px-4 md:px-5 border-b border-[var(--ig-separator)] flex items-center justify-between shrink-0 relative">
               <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
@@ -401,33 +699,86 @@ function InboxContent() {
                 </button>
                 <Link
                   href={`/${encodeURIComponent(activePeer.username)}`}
-                  className="flex items-center gap-3"
+                  className="flex items-center gap-3 min-w-0"
                 >
-                  <UserAvatar
-                    src={activePeer.avatarUrl}
-                    alt={activePeer.username}
-                    size={44}
-                  />
-                  <div>
-                    <div className="flex items-center gap-1 font-semibold text-[16px]">
-                      <span>{activePeer.fullName || activePeer.username}</span>
-                      {activePeer.isVerified && <VerifiedBadgeIcon size={14} />}
+                  {activeConv.isGroup && activeConv.otherUsers.length > 1 ? (
+                    <div className="relative w-11 h-11 shrink-0">
+                      <div className="absolute top-0 left-0">
+                        <UserAvatar src={activeConv.otherUsers[0].avatarUrl} alt={activeConv.otherUsers[0].username} size={32} />
+                      </div>
+                      <div className="absolute bottom-0 right-0 rounded-full ring-2 ring-[var(--ig-primary-bg)]">
+                        <UserAvatar src={activeConv.otherUsers[1].avatarUrl} alt={activeConv.otherUsers[1].username} size={32} />
+                      </div>
                     </div>
-                    <div className="text-xs text-[var(--ig-secondary-text)]">
-                      @{activePeer.username}
+                  ) : (
+                    <UserAvatar
+                      src={activePeer.avatarUrl}
+                      alt={activePeer.username}
+                      size={44}
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1 font-semibold text-[16px] leading-[22px] truncate">
+                      <span className="truncate">{getConversationTitle(activeConv)}</span>
+                      {!activeConv.isGroup && activePeer.isVerified && (
+                        <VerifiedBadgeIcon size={14} className="shrink-0" />
+                      )}
                     </div>
+                    {!activeConv.isGroup && (
+                      <div className="text-xs text-[var(--ig-secondary-text)] truncate">
+                        @{activePeer.username}
+                      </div>
+                    )}
                   </div>
                 </Link>
               </div>
-              <Link
-                href={`/${encodeURIComponent(activePeer.username)}`}
-                className="px-3.5 py-1.5 rounded-lg bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] text-xs font-semibold"
-              >
-                {t.direct.viewProfile}
-              </Link>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setInfoOpen((o) => !o)}
+                  aria-label="Conversation info"
+                  className="w-9 h-9 rounded-full hover:bg-[var(--ig-hover-bg)] flex items-center justify-center text-[var(--ig-primary-text)]"
+                >
+                  <SettingsMoreInfoIcon size={22} />
+                </button>
+              </div>
+
+              {/* Conversation Info Dropdown */}
+              {infoOpen && (
+                <div
+                  className="absolute right-4 top-[54px] md:top-[68px] w-[220px] rounded-[12px] bg-[var(--ig-menu-bg)] border border-[var(--ig-subtle-border)] py-1.5 z-30"
+                  style={{ boxShadow: "var(--ig-shadow)" }}
+                >
+                  <Link
+                    href={`/${encodeURIComponent(activePeer.username)}`}
+                    onClick={() => setInfoOpen(false)}
+                    className="block px-4 py-2.5 text-[14px] hover:bg-[var(--ig-hover-bg)]"
+                  >
+                    {t.direct.viewProfile}
+                  </Link>
+                  {!isActiveRequest && (
+                    <button
+                      type="button"
+                      onClick={() => handleRequestAction(activeConv.id, "hide")}
+                      className="block w-full text-left px-4 py-2.5 text-[14px] hover:bg-[var(--ig-hover-bg)]"
+                    >
+                      {t.direct.moveToHidden}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleRequestAction(activeConv.id, "delete")}
+                    className="block w-full text-left px-4 py-2.5 text-[14px] font-semibold text-[var(--ig-destructive)] hover:bg-[var(--ig-hover-bg)]"
+                  >
+                    {t.direct.deleteChat}
+                  </button>
+                </div>
+              )}
             </div>
 
-            <div className="flex-1 overflow-y-auto px-5 py-6 space-y-3">
+            {/* Messages Scroll Area */}
+            <div className="flex-1 overflow-y-auto px-4 md:px-5 py-6 space-y-3">
               <div className="flex flex-col items-center text-center pb-8 pt-2">
                 <UserAvatar
                   src={activePeer.avatarUrl}
@@ -435,14 +786,16 @@ function InboxContent() {
                   size={84}
                 />
                 <div className="font-semibold text-[18px] mt-3">
-                  {activePeer.fullName}
+                  {getConversationTitle(activeConv)}
                 </div>
-                <div className="text-sm text-[var(--ig-secondary-text)] mb-3">
-                  {activePeer.username} · Instagram
-                </div>
+                {!activeConv.isGroup && (
+                  <div className="text-sm text-[var(--ig-secondary-text)] mb-3">
+                    {activePeer.username} · Instagram
+                  </div>
+                )}
                 <Link
                   href={`/${encodeURIComponent(activePeer.username)}`}
-                  className="px-4 py-1.5 rounded-lg bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] text-sm font-semibold"
+                  className="mt-2 px-4 py-1.5 rounded-lg bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] text-sm font-semibold"
                 >
                   {t.direct.viewProfile}
                 </Link>
@@ -458,7 +811,7 @@ function InboxContent() {
                   return (
                     <div
                       key={m.id}
-                      className={`flex items-end gap-2 ${
+                      className={`group flex items-end gap-2 ${
                         isMine ? "justify-end" : "justify-start"
                       }`}
                     >
@@ -468,6 +821,16 @@ function InboxContent() {
                           alt={m.sender.username}
                           size={28}
                         />
+                      )}
+
+                      {isMine && (
+                        <button
+                          type="button"
+                          onClick={() => handleUnsendMessage(m.id)}
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 text-[11px] text-[var(--ig-secondary-text)] hover:text-[var(--ig-destructive)] px-1.5 py-1 transition-opacity"
+                        >
+                          {t.direct.unsend}
+                        </button>
                       )}
 
                       <div
@@ -540,146 +903,154 @@ function InboxContent() {
               <div ref={messagesEndRef} />
             </div>
 
-            <div className="px-5 py-4 relative">
-              {emojiOpen && (
-                <div
-                  className="absolute bottom-[70px] left-6 flex items-center gap-1 p-2 rounded-xl bg-[var(--ig-menu-bg)] border border-[var(--ig-elevated-separator)] z-20"
-                  style={{ boxShadow: "var(--ig-shadow)" }}
-                >
-                  {DM_EMOJIS.map((em) => (
-                    <button
-                      key={em}
-                      type="button"
-                      onClick={() => setInputText((prev) => prev + em)}
-                      className="w-8 h-8 rounded hover:bg-[var(--ig-hover-bg)] text-lg"
-                    >
-                      {em}
-                    </button>
-                  ))}
+            {/* Bottom Bar: Official Request Decision Panel OR Normal Message Composer */}
+            {isActiveRequest ? (
+              <div className="border-t border-[var(--ig-separator)] bg-[var(--ig-primary-bg)] shrink-0">
+                <div className="px-5 py-4 text-center space-y-1.5">
+                  <div className="text-[15px] font-semibold text-[var(--ig-primary-text)]">
+                    {t.direct.acceptRequestTitle
+                      .replace("{name}", activePeer.fullName || activePeer.username)
+                      .replace("{username}", activePeer.username)}
+                  </div>
+                  <p className="text-[12px] leading-[17px] text-[var(--ig-secondary-text)]">
+                    {t.direct.acceptRequestDesc}
+                  </p>
                 </div>
-              )}
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (inputText.trim()) {
-                    sendMessage({ content: inputText.trim(), messageType: "TEXT" });
-                  }
-                }}
-                className="flex items-center gap-3 min-h-[44px] rounded-full border border-[var(--ig-separator)] px-4"
-              >
-                <button
-                  type="button"
-                  onClick={() => setEmojiOpen((o) => !o)}
-                  className="hover:opacity-60"
-                >
-                  <EmojiIcon size={22} />
-                </button>
-
-                <input
-                  type="text"
-                  name="dm-input"
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  placeholder={t.direct.messagePlaceholder}
-                  className="flex-1 bg-transparent text-sm outline-none py-2"
-                />
-
-                {inputText.trim().length > 0 ? (
+                <div className="grid grid-cols-3 border-t border-[var(--ig-separator)] divide-x divide-[var(--ig-separator)] h-[48px]">
                   <button
-                    type="submit"
-                    disabled={sending}
-                    className="text-sm font-semibold text-[var(--ig-link-text)] hover:text-[var(--ig-link-hover)]"
+                    type="button"
+                    onClick={() => handleRequestAction(activeConv.id, "block")}
+                    className="text-[15px] font-semibold text-[var(--ig-destructive)] hover:bg-[var(--ig-hover-bg)]"
                   >
-                    {t.direct.send}
+                    {t.settings.blockedPage.block}
                   </button>
-                ) : (
-                  <div className="flex items-center gap-3">
-                    <input
-                      ref={imageInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleImageUpload}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => imageInputRef.current?.click()}
-                      className="hover:opacity-60"
-                      title={t.direct.sendPhoto}
-                    >
-                      <ImageUploadIcon size={22} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => sendMessage({ messageType: "HEART" })}
-                      className="hover:opacity-60"
-                      title={t.direct.sendHeart}
-                    >
-                      <HeartIcon size={22} />
-                    </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRequestAction(activeConv.id, "delete")}
+                    className="text-[15px] font-semibold text-[var(--ig-destructive)] hover:bg-[var(--ig-hover-bg)]"
+                  >
+                    {t.feed.delete}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleRequestAction(activeConv.id, "accept")}
+                    className="text-[15px] font-semibold text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-bg)]"
+                  >
+                    {t.direct.accept}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="px-4 md:px-5 py-3.5 relative shrink-0">
+                {emojiOpen && (
+                  <div
+                    className="absolute bottom-[68px] left-6 flex items-center gap-1 p-2 rounded-xl bg-[var(--ig-menu-bg)] border border-[var(--ig-elevated-separator)] z-20"
+                    style={{ boxShadow: "var(--ig-shadow)" }}
+                  >
+                    {DM_EMOJIS.map((em) => (
+                      <button
+                        key={em}
+                        type="button"
+                        onClick={() => setInputText((prev) => prev + em)}
+                        className="w-8 h-8 rounded hover:bg-[var(--ig-hover-bg)] text-lg"
+                      >
+                        {em}
+                      </button>
+                    ))}
                   </div>
                 )}
-              </form>
-            </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (inputText.trim()) {
+                      sendMessage({ content: inputText.trim(), messageType: "TEXT" });
+                    }
+                  }}
+                  className="flex items-center gap-3 min-h-[44px] rounded-full border border-[var(--ig-separator)] px-4"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setEmojiOpen((o) => !o)}
+                    className="hover:opacity-60"
+                    aria-label="Emoji"
+                  >
+                    <EmojiIcon size={22} />
+                  </button>
+
+                  <input
+                    type="text"
+                    name="dm-input"
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    placeholder={t.direct.messagePlaceholder}
+                    className="flex-1 bg-transparent text-sm outline-none py-2"
+                  />
+
+                  {inputText.trim().length > 0 ? (
+                    <button
+                      type="submit"
+                      disabled={sending}
+                      className="text-sm font-semibold text-[var(--ig-link-text)] hover:text-[var(--ig-link-hover)]"
+                    >
+                      {t.direct.send}
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <input
+                        ref={imageInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleImageUpload}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => imageInputRef.current?.click()}
+                        className="hover:opacity-60"
+                        title={t.direct.sendPhoto}
+                        aria-label={t.direct.sendPhoto}
+                      >
+                        <ImageUploadIcon size={22} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => sendMessage({ messageType: "HEART" })}
+                        className="hover:opacity-60"
+                        title={t.direct.sendHeart}
+                        aria-label={t.direct.sendHeart}
+                      >
+                        <HeartIcon size={22} />
+                      </button>
+                    </div>
+                  )}
+                </form>
+              </div>
+            )}
           </>
         )}
       </div>
 
-      {newChatOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-center justify-center p-4"
-          onClick={() => setNewChatOpen(false)}
-        >
-          <div
-            className="w-full max-w-[440px] rounded-2xl bg-[var(--ig-menu-bg)] overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--ig-elevated-separator)]">
-              <span className="w-6" />
-              <h3 className="font-semibold text-[16px]">{t.direct.newMessage}</h3>
-              <button type="button" onClick={() => setNewChatOpen(false)}>
-                <CloseIcon size={18} />
-              </button>
-            </div>
+      {/* Official Full-Screen (Mobile) / Modal (Desktop) New Message Picker */}
+      <NewMessageModal
+        open={newChatOpen}
+        onClose={() => setNewChatOpen(false)}
+        onStartChat={startConversationWithUsers}
+      />
 
-            <div className="px-4 py-2.5 border-b border-[var(--ig-elevated-separator)] flex items-center gap-2">
-              <span className="text-sm font-semibold">{t.direct.to}</span>
-              <input
-                type="text"
-                name="dm-new-search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t.direct.searchPlaceholder}
-                autoFocus
-                className="flex-1 bg-transparent text-sm outline-none"
-              />
-            </div>
+      {/* Official New Note Composer / Active Note Actions / Peer Note Reply */}
+      <NoteComposerModal
+        open={noteModalOpen}
+        existingNote={myNote}
+        viewingPeerNote={viewingPeerNote}
+        onClose={() => {
+          setNoteModalOpen(false);
+          setViewingPeerNote(null);
+        }}
+        onNoteUpdated={(note) => setMyNote(note)}
+        onReplyToPeerNote={handleReplyPeerNote}
+      />
 
-            <div className="max-h-[320px] overflow-y-auto py-2">
-              {searchUsers.map((u) => (
-                <button
-                  key={u.id}
-                  type="button"
-                  onClick={() => startConversationWith(u.id)}
-                  className="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-[var(--ig-hover-bg)] text-left"
-                >
-                  <UserAvatar src={u.avatarUrl} alt={u.username} size={42} />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1 font-semibold text-sm truncate">
-                      <span>{u.username}</span>
-                      {u.isVerified && <VerifiedBadgeIcon size={12} />}
-                    </div>
-                    <div className="text-xs text-[var(--ig-secondary-text)] truncate">
-                      {u.fullName}
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
       <AccountSwitcherModal
         open={switcherOpen}
         onClose={() => setSwitcherOpen(false)}

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
@@ -9,6 +9,8 @@ import {
   HomeIcon,
   ReelsIcon,
   CreateIcon,
+  CreatePostGridIcon,
+  CreateStoryDashedIcon,
   MessengerIcon,
   HeartIcon,
   SearchIcon,
@@ -40,6 +42,36 @@ export function MobileNav() {
   const isReels = pathname.startsWith("/reels");
   const isProfile = Boolean(user && pathname === `/${user.username}`);
 
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
+  const createMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!createMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (createMenuRef.current && !createMenuRef.current.contains(e.target as Node)) {
+        setCreateMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setCreateMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [createMenuOpen]);
+
+  const handleSelectCreate = (mode: "post" | "story") => {
+    setCreateMenuOpen(false);
+    if (!user) {
+      router.push("/login");
+      return;
+    }
+    openCreateModal(mode);
+  };
+
   return (
     <>
       {/* Official 44px Mobile Home Header (ONLY on `/`, borderless) */}
@@ -51,21 +83,50 @@ export function MobileNav() {
             className="flex items-center"
             aria-label="Instagram"
           >
-            <InstagramWordmark height={26} />
+            <InstagramWordmark height={29} />
           </Link>
 
           <div className="flex items-center gap-4">
-            <button
-              type="button"
-              aria-label={t.nav.create}
-              onClick={() => {
-                if (!user) router.push("/login");
-                else openCreateModal("post");
-              }}
-              className="w-8 h-8 flex items-center justify-center text-[var(--ig-primary-text)] active:opacity-60"
-            >
-              <CreateIcon size={24} />
-            </button>
+            <div ref={createMenuRef} className="relative">
+              <button
+                type="button"
+                aria-label={t.nav.create}
+                aria-haspopup="menu"
+                aria-expanded={createMenuOpen}
+                onClick={() => setCreateMenuOpen((o) => !o)}
+                className="w-8 h-8 flex items-center justify-center text-[var(--ig-primary-text)] active:opacity-60"
+              >
+                <CreateIcon size={24} />
+              </button>
+
+              {/* Official 2026 Mobile Create Popover: 帖子 (Grid) / 快拍 (Dashed Circle Plus) */}
+              {createMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-[40px] z-50 min-w-[110px] rounded-[6px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] overflow-hidden divide-y divide-[var(--ig-separator)]"
+                  style={{ boxShadow: "0 4px 12px rgba(12, 16, 20, 0.18)" }}
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => handleSelectCreate("post")}
+                    className="flex items-center justify-between gap-3 w-full h-[38px] px-3.5 text-[16px] leading-[20px] font-normal text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-bg)] active:bg-[var(--ig-active-bg)] whitespace-nowrap transition-colors"
+                  >
+                    <span>{t.profile.posts}</span>
+                    <CreatePostGridIcon size={21} className="shrink-0" />
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => handleSelectCreate("story")}
+                    className="flex items-center justify-between gap-3 w-full h-[38px] px-3.5 text-[16px] leading-[20px] font-normal text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-bg)] active:bg-[var(--ig-active-bg)] whitespace-nowrap transition-colors"
+                  >
+                    <span>{t.createModal.storyShort}</span>
+                    <CreateStoryDashedIcon size={21} className="shrink-0" />
+                  </button>
+                </div>
+              )}
+            </div>
 
             <Link
               href="/notifications"
@@ -86,7 +147,7 @@ export function MobileNav() {
       {!isDirect && (
         <nav
           aria-label="Mobile navigation"
-          className="md:hidden fixed bottom-0 left-0 right-0 h-[50px] z-30 bg-[var(--ig-primary-bg)] border-t border-[var(--ig-separator)] flex items-center justify-around"
+          className="md:hidden fixed bottom-0 left-0 right-0 h-[50px] z-50 bg-[var(--ig-primary-bg)] border-t border-[var(--ig-separator)] flex items-center justify-around"
         >
           <Link
             href="/"

@@ -92,7 +92,46 @@ async function run() {
   });
   if (!blkDel.ok) throw new Error(`Unblock user failed: ${blkDel.status}`);
 
-  // 5. Restore clean default profile state for alex.studio
+  // 5. Verify GET /api/users/activity returns real MySQL data
+  const actRes = await fetch(`${BASE}/api/users/activity`, { headers });
+  if (!actRes.ok) throw new Error(`GET /api/users/activity failed: ${actRes.status}`);
+  const actData = await actRes.json();
+  if (!actData.account || !Array.isArray(actData.posts) || !Array.isArray(actData.likes)) {
+    throw new Error(`Invalid activity payload: ${JSON.stringify(actData)}`);
+  }
+
+  // 6. Test extended settingsJson persistence (hiddenStory, restricted, muted, hiddenWords, supervision, qr, helpRating)
+  const extRes = await fetch(`${BASE}/api/users/profile`, {
+    method: "PATCH",
+    headers,
+    body: JSON.stringify({
+      settingsJson: {
+        hiddenStoryUserIds: [targetUser.id],
+        restrictedUserIds: [targetUser.id],
+        mutedUsers: { [targetUser.id]: { posts: true, stories: false } },
+        advancedCommentFiltering: true,
+        hideOffensiveMessageRequests: false,
+        customHiddenWords: "spam, scam",
+        browserLinkHistory: false,
+        dailyTimeLimitMin: 30,
+        sleepModeEnabled: true,
+        qrTheme: 2,
+        helpRating: 5,
+      },
+    }),
+  });
+  if (!extRes.ok) throw new Error(`PATCH extended settings failed: ${extRes.status}`);
+  const extData = await extRes.json();
+  if (
+    extData.user.settingsJson?.dailyTimeLimitMin !== 30 ||
+    extData.user.settingsJson?.helpRating !== 5 ||
+    extData.user.settingsJson?.qrTheme !== 2 ||
+    !extData.user.settingsJson?.restrictedUserIds?.includes(targetUser.id)
+  ) {
+    throw new Error(`Extended settingsJson mismatch: ${JSON.stringify(extData.user.settingsJson)}`);
+  }
+
+  // 7. Restore clean default profile state for jennierubyjane
   await fetch(`${BASE}/api/users/profile`, {
     method: "PATCH",
     headers,
@@ -104,7 +143,21 @@ async function run() {
       gender: "prefer_not_to_say",
       languagePreference: "zh-CN",
       themePreference: "dark",
-      settingsJson: { pushLikes: true, allowCommentsFrom: "everyone" },
+      settingsJson: {
+        pushLikes: true,
+        allowCommentsFrom: "everyone",
+        hiddenStoryUserIds: [],
+        restrictedUserIds: [],
+        mutedUsers: {},
+        advancedCommentFiltering: false,
+        hideOffensiveMessageRequests: true,
+        customHiddenWords: "",
+        browserLinkHistory: true,
+        dailyTimeLimitMin: 0,
+        sleepModeEnabled: false,
+        qrTheme: 0,
+        helpRating: 0,
+      },
     }),
   });
 

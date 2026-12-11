@@ -24,7 +24,41 @@ export interface UserSettingsData {
   alwaysShowCaptions?: boolean;
   reduceMotion?: boolean;
   accountType?: "personal" | "creator" | "business";
+  hiddenStoryUserIds?: string[];
+  shareLocation?: boolean;
+  restrictedUserIds?: string[];
+  mutedUsers?: Record<string, { posts?: boolean; stories?: boolean }>;
+  advancedCommentFiltering?: boolean;
+  hideOffensiveMessageRequests?: boolean;
+  hideCustomWordsComments?: boolean;
+  hideCustomWordsMessages?: boolean;
+  browserLinkHistory?: boolean;
+  creatorSubscriptionAlerts?: boolean;
+  dailyTimeLimitMin?: number;
+  sleepModeEnabled?: boolean;
+  personalizedAds?: boolean;
+  offMetaActivity?: boolean;
+  supportTickets?: Array<{ id: string; text: string; createdAt: string; status: string }>;
+  helpRating?: number;
+  lastDataExportAt?: string;
+  qrTheme?: number;
+  activeNote?: {
+    text: string;
+    audience: "mutual_followers" | "close_friends";
+    createdAt: string;
+    expiresAt: string;
+  } | null;
+  acceptedConversationIds?: string[];
+  hiddenConversationIds?: string[];
   [key: string]: unknown;
+}
+
+export interface UserNoteDTO {
+  user: UserSummary;
+  text: string;
+  audience: "mutual_followers" | "close_friends";
+  createdAt: string;
+  expiresAt: string;
 }
 
 export interface UserSummary {
@@ -157,4 +191,5 @@ export interface ConversationDTO {
   otherUsers: UserSummary[];
   lastMessage: MessageDTO | null;
   unreadCount: number;
+  folder?: "primary" | "request" | "hidden_request";
 }

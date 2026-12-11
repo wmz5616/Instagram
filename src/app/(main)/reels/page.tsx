@@ -135,16 +135,16 @@ function ReelItem({
             </Link>
             <Link
               href={`/${encodeURIComponent(reel.author.username)}`}
-              className="font-semibold text-[14px] flex items-center gap-1 hover:opacity-80 truncate"
+              className="font-semibold text-[15px] leading-[18px] flex items-center gap-1 hover:opacity-80 truncate"
             >
               <span className="truncate">{reel.author.username}</span>
-              {reel.author.isVerified && <VerifiedBadgeIcon size={12} />}
+              {reel.author.isVerified && <VerifiedBadgeIcon size={14} />}
             </Link>
             {user && user.id !== reel.author.id && (
               <button
                 type="button"
                 onClick={toggleFollow}
-                className="text-[13px] font-semibold text-[var(--ig-link-text)] hover:text-[var(--ig-link-hover)] shrink-0 ml-1"
+                className="text-[14px] font-semibold text-[var(--ig-link-text)] hover:text-[var(--ig-link-hover)] shrink-0 ml-1"
               >
                 {isFollowing ? t.feed.following : t.feed.follow}
               </button>
@@ -152,12 +152,12 @@ function ReelItem({
           </div>
 
           {reel.caption && (
-            <p className="text-[14px] leading-[19px] line-clamp-3 mb-2 text-[var(--ig-primary-text)] break-words">
+            <p className="text-[15px] leading-[20px] line-clamp-3 mb-2 text-[var(--ig-primary-text)] break-words">
               <RichCaption text={reel.caption} />
             </p>
           )}
 
-          <div className="flex items-center gap-1.5 text-[12px] text-[var(--ig-secondary-text)] truncate">
+          <div className="flex items-center gap-1.5 text-[13px] leading-[16px] text-[var(--ig-secondary-text)] truncate">
             <span>♫</span>
             <span className="truncate">
               {reel.audioName || `${reel.author.username} · ${t.reels.originalAudio}`}
@@ -340,8 +340,8 @@ function ReelItem({
               onClick={toggleLike}
               className="flex flex-col items-center gap-1 hover:opacity-70"
             >
-              <HeartIcon size={24} active={isLiked} red={isLiked} />
-              <span className="text-[12px] font-medium">
+              <HeartIcon size={26} active={isLiked} red={isLiked} />
+              <span className="text-[13px] font-medium">
                 {formatCount(likeCount, locale)}
               </span>
             </button>
@@ -351,8 +351,8 @@ function ReelItem({
               onClick={() => openPostModal(reel.id)}
               className="flex flex-col items-center gap-1 hover:opacity-70"
             >
-              <CommentIcon size={24} />
-              <span className="text-[12px] font-medium">
+              <CommentIcon size={26} />
+              <span className="text-[13px] font-medium">
                 {formatCount(reel.commentCount, locale)}
               </span>
             </button>
@@ -362,7 +362,7 @@ function ReelItem({
               onClick={() => openShareModal(reel)}
               className="flex flex-col items-center gap-1 hover:opacity-70"
             >
-              <ShareIcon size={24} />
+              <ShareIcon size={26} />
             </button>
 
             <button
@@ -370,7 +370,7 @@ function ReelItem({
               onClick={toggleBookmark}
               className="flex flex-col items-center gap-1 hover:opacity-70"
             >
-              <BookmarkIcon size={24} active={isBookmarked} />
+              <BookmarkIcon size={26} active={isBookmarked} />
             </button>
 
             <button
@@ -378,7 +378,7 @@ function ReelItem({
               onClick={() => openPostModal(reel.id)}
               className="hover:opacity-70"
             >
-              <EllipsisIcon size={24} />
+              <EllipsisIcon size={26} />
             </button>
 
             <Link

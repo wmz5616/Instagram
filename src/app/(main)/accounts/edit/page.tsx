@@ -16,8 +16,10 @@ export default function EditProfilePage() {
   const router = useRouter();
   const { user, authLoading, t, refreshMe } = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
+  const genderBoxRef = useRef<HTMLDivElement>(null);
 
   const [bio, setBio] = useState("");
+  const [bioFocused, setBioFocused] = useState(false);
   const [website, setWebsite] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [showThreadsBadge, setShowThreadsBadge] = useState(true);
@@ -25,12 +27,12 @@ export default function EditProfilePage() {
   const [showAccountSuggestions, setShowAccountSuggestions] = useState(true);
   const [genderKey, setGenderKey] = useState<GenderKey>("prefer_not_to_say");
   const [customGender, setCustomGender] = useState("");
-  const [genderModalOpen, setGenderModalOpen] = useState(false);
+  const [genderOpen, setGenderOpen] = useState(false);
+  const [photoModalOpen, setPhotoModalOpen] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
-
   const [initialSnapshot, setInitialSnapshot] = useState("");
 
   useEffect(() => {
@@ -85,6 +87,25 @@ export default function EditProfilePage() {
     }
   }, [user, authLoading, router]);
 
+  // Close Gender popover on outside click or Escape
+  useEffect(() => {
+    if (!genderOpen) return;
+    const onOutsideClick = (e: MouseEvent) => {
+      if (genderBoxRef.current && !genderBoxRef.current.contains(e.target as Node)) {
+        setGenderOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setGenderOpen(false);
+    };
+    document.addEventListener("mousedown", onOutsideClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onOutsideClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [genderOpen]);
+
   const currentSnapshot = JSON.stringify({
     bio,
     website,
@@ -108,6 +129,7 @@ export default function EditProfilePage() {
   const handleAvatarFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setPhotoModalOpen(false);
     setUploadingAvatar(true);
     try {
       const fd = new FormData();
@@ -130,9 +152,26 @@ export default function EditProfilePage() {
     }
   };
 
+  const handleRemoveAvatar = async () => {
+    setPhotoModalOpen(false);
+    setUploadingAvatar(true);
+    try {
+      const fallback = "/uploads/seed/avatars/jennie.jpg";
+      setAvatarUrl(fallback);
+      await fetch("/api/users/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatarUrl: fallback }),
+      });
+      await refreshMe();
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (saving) return;
+    if (saving || !isDirty) return;
     setSaving(true);
     setSavedNotice(false);
     try {
@@ -168,6 +207,7 @@ export default function EditProfilePage() {
   if (!user) return null;
 
   const ed = t.settings.edit;
+  const bioFloated = bioFocused || bio.length > 0;
 
   return (
     <div className="w-full max-w-[610px]">
@@ -175,17 +215,18 @@ export default function EditProfilePage() {
         {t.editProfile.title}
       </h2>
 
-      {/* Official 88px Avatar Card (rounded-20px):
-          Desktop = right blue button; Mobile = blue text link directly below username */}
-      <div className="flex items-center justify-between gap-4 p-4 min-h-[88px] rounded-[20px] bg-[var(--ig-settings-card-bg)] mb-6">
+      {/* Official 88px Avatar Card (rounded-20px, #F3F5F7 light / #262626 dark) */}
+      <div className="flex items-center justify-between gap-4 p-4 min-h-[88px] rounded-[20px] bg-[var(--ig-settings-card-bg)] mb-4 md:mb-6">
         <div className="flex items-center gap-4 min-w-0">
-          <UserAvatar
-            src={avatarUrl || user.avatarUrl}
-            alt={user.username}
-            size={56}
-          />
+          <div className="rounded-full ring-1 ring-[var(--ig-subtle-border)] shrink-0">
+            <UserAvatar
+              src={avatarUrl || user.avatarUrl}
+              alt={user.username}
+              size={56}
+            />
+          </div>
           <div className="min-w-0">
-            <div className="font-bold text-[16px] leading-[20px] text-[var(--ig-primary-text)] truncate">
+            <div className="font-bold text-[17px] leading-[20px] text-[var(--ig-primary-text)] truncate">
               {user.username}
             </div>
             <div className="hidden md:block text-[14px] leading-[18px] text-[var(--ig-secondary-text)] truncate mt-0.5">
@@ -194,8 +235,8 @@ export default function EditProfilePage() {
             <button
               type="button"
               disabled={uploadingAvatar}
-              onClick={() => fileRef.current?.click()}
-              className="md:hidden text-[14px] font-semibold text-[var(--ig-link-text)] mt-0.5 block disabled:opacity-50"
+              onClick={() => setPhotoModalOpen(true)}
+              className="md:hidden text-[14px] font-medium leading-[18px] text-[var(--ig-primary-link-text)] mt-1 block disabled:opacity-50"
             >
               {uploadingAvatar ? t.editProfile.uploading : t.editProfile.changePhoto}
             </button>
@@ -212,7 +253,7 @@ export default function EditProfilePage() {
         <button
           type="button"
           disabled={uploadingAvatar}
-          onClick={() => fileRef.current?.click()}
+          onClick={() => setPhotoModalOpen(true)}
           className="hidden md:inline-flex items-center justify-center h-[32px] px-4 rounded-[8px] bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] text-white text-[14px] font-semibold shrink-0 transition-colors disabled:opacity-50"
         >
           {uploadingAvatar ? t.editProfile.uploading : t.editProfile.changePhoto}
@@ -220,7 +261,7 @@ export default function EditProfilePage() {
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Website Input (official 60px rounded-12 subtle filled box + helper note) */}
+        {/* Website Input (official 62px rounded-12 #F3F5F7 box with 1px #DBDFE4 border) */}
         <div>
           <input
             type="text"
@@ -229,18 +270,22 @@ export default function EditProfilePage() {
             onChange={(e) => setWebsite(e.target.value)}
             placeholder={t.editProfile.website}
             aria-label={t.editProfile.website}
-            className="w-full h-[60px] px-4 rounded-[12px] bg-[var(--ig-settings-card-bg)] text-[16px] text-[var(--ig-primary-text)] placeholder:text-[var(--ig-secondary-text)] outline-none border border-transparent focus:border-[var(--ig-separator)] transition-colors"
+            className="w-full h-[62px] px-4 rounded-[12px] bg-[var(--ig-settings-card-bg)] border border-[var(--ig-separator)] text-[16px] leading-[20px] text-[var(--ig-primary-text)] placeholder:text-[var(--ig-secondary-text)] outline-none focus:border-[var(--ig-primary-text)] transition-colors"
           />
-          <p className="text-[12px] leading-[16px] text-[var(--ig-secondary-text)] mt-2">
+          <p className="text-[13px] leading-[16px] text-[var(--ig-secondary-text)] mt-2">
             {ed.websiteNote}
           </p>
         </div>
 
-        {/* Bio Textarea (official 108px rounded-12 with inside label + counter) */}
-        <div className="rounded-[12px] border border-[var(--ig-separator)] px-4 pt-3 pb-2.5 focus-within:border-[var(--ig-primary-text)] transition-colors">
+        {/* Bio Textarea (official 108px rounded-12 bordered container with floating label, no counter clutter) */}
+        <div className="relative h-[108px] rounded-[12px] border border-[var(--ig-separator)] px-4 pt-[29px] pb-[14px] focus-within:border-[var(--ig-primary-text)] transition-colors">
           <label
             htmlFor="edit-profile-bio"
-            className="block text-[12px] leading-[16px] text-[var(--ig-secondary-text)] mb-1"
+            className={`pointer-events-none absolute left-4 transition-all duration-150 text-[var(--ig-secondary-text)] ${
+              bioFloated
+                ? "top-[9px] text-[12px] leading-[16px]"
+                : "top-[19px] text-[16px] leading-[20px]"
+            }`}
           >
             {t.editProfile.bio}
           </label>
@@ -250,17 +295,16 @@ export default function EditProfilePage() {
             rows={3}
             maxLength={150}
             value={bio}
+            onFocus={() => setBioFocused(true)}
+            onBlur={() => setBioFocused(false)}
             onChange={(e) => setBio(e.target.value)}
-            className="w-full bg-transparent text-[15px] leading-[20px] text-[var(--ig-primary-text)] outline-none resize-none"
+            className="w-full h-full bg-transparent text-[16px] leading-[20px] text-[var(--ig-primary-text)] outline-none resize-none"
           />
-          <div className="text-right text-[12px] text-[var(--ig-secondary-text)]">
-            {bio.length} / 150
-          </div>
         </div>
 
-        {/* Show Threads Badge Toggle Card */}
-        <div className="flex items-center justify-between gap-4 px-4 min-h-[62px] py-3 rounded-[20px] border border-[var(--ig-separator)]">
-          <span className="text-[15px] leading-[20px] text-[var(--ig-primary-text)]">
+        {/* Show Threads Badge Toggle Card (official 62px min-height, 17px title, 40x24 switch) */}
+        <div className="flex items-center justify-between gap-4 px-4 min-h-[62px] py-2.5 rounded-[20px] border border-[var(--ig-separator)]">
+          <span className="text-[17px] leading-[20px] font-normal text-[var(--ig-primary-text)]">
             {ed.showThreadsBadge}
           </span>
           <IgSwitch
@@ -270,13 +314,13 @@ export default function EditProfilePage() {
           />
         </div>
 
-        {/* AI Generated Profile Toggle Card */}
-        <div className="flex items-center justify-between gap-4 px-4 min-h-[74px] py-3.5 rounded-[20px] border border-[var(--ig-separator)]">
+        {/* AI Generated Profile Toggle Card (official 90px min-height, 17px title, 13px desc) */}
+        <div className="flex items-center justify-between gap-4 px-4 min-h-[90px] py-3 rounded-[20px] border border-[var(--ig-separator)]">
           <div className="min-w-0">
-            <div className="text-[15px] leading-[20px] text-[var(--ig-primary-text)]">
+            <div className="text-[17px] leading-[20px] font-normal text-[var(--ig-primary-text)]">
               {ed.aiProfile}
             </div>
-            <p className="text-[12px] leading-[16px] text-[var(--ig-secondary-text)] mt-1">
+            <p className="text-[13px] leading-[16px] text-[var(--ig-secondary-text)] mt-1">
               {ed.aiProfileDesc}{" "}
               <span className="text-[var(--ig-link-text)] hover:underline cursor-pointer">
                 {ed.learnMore}
@@ -290,34 +334,113 @@ export default function EditProfilePage() {
           />
         </div>
 
-        {/* Gender Selector (Custom Modal — NO ugly OS select) */}
+        {/* Gender Selector — 1:1 Official Anchored Floating Popover Dropdown */}
         <div>
-          <div className="text-[16px] font-bold leading-[20px] text-[var(--ig-primary-text)] mb-3">
+          <div className="text-[17px] font-bold leading-[20px] text-[var(--ig-primary-text)] mb-4">
             {ed.gender}
           </div>
-          <button
-            type="button"
-            onClick={() => setGenderModalOpen(true)}
-            className="w-full h-[54px] px-4 rounded-[12px] border border-[var(--ig-separator)] flex items-center justify-between text-[15px] text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-bg)] transition-colors cursor-pointer"
-          >
-            <span>{getGenderLabel()}</span>
-            <SettingsDownChevronIcon
-              size={12}
-              className="text-[var(--ig-secondary-text)]"
-            />
-          </button>
-          <p className="text-[12px] leading-[16px] text-[var(--ig-secondary-text)] mt-2">
+
+          <div ref={genderBoxRef} className="relative">
+            {/* Official Anchored Floating Popover ABOVE Trigger (NO backdrop, NO modal header, NO Done button) */}
+            {genderOpen && (
+              <div
+                role="listbox"
+                aria-label={ed.gender}
+                className="absolute bottom-full left-0 right-0 z-40 mb-1 rounded-[16px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] py-[10px]"
+                style={{ boxShadow: "0 4px 16px rgba(12, 16, 20, 0.16)" }}
+              >
+                {(
+                  [
+                    { key: "female", label: ed.genderFemale },
+                    { key: "male", label: ed.genderMale },
+                    { key: "custom", label: ed.genderCustom },
+                    { key: "prefer_not_to_say", label: ed.genderPreferNot },
+                  ] as Array<{ key: GenderKey; label: string }>
+                ).map((opt) => {
+                  const selected = genderKey === opt.key;
+                  return (
+                    <div key={opt.key}>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        onClick={() => {
+                          setGenderKey(opt.key);
+                          if (opt.key !== "custom") {
+                            setGenderOpen(false);
+                          }
+                        }}
+                        className="flex items-center justify-between w-full h-[56px] px-6 hover:bg-[var(--ig-hover-bg)] text-[15px] leading-[18px] font-normal text-[var(--ig-primary-text)] transition-colors"
+                      >
+                        <span>{opt.label}</span>
+                        <span
+                          className={`w-[24px] h-[24px] rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                            selected
+                              ? "bg-[var(--ig-primary-text)] text-[var(--ig-primary-bg)]"
+                              : "border border-[var(--ig-secondary-text)] bg-transparent"
+                          }`}
+                        >
+                          {selected && <SettingsCheckIcon size={14} />}
+                        </span>
+                      </button>
+
+                      {/* Official: Always-visible 62px custom gender input directly under 自定义 */}
+                      {opt.key === "custom" && (
+                        <div className="px-6 pb-2 pt-0.5">
+                          <input
+                            type="text"
+                            value={customGender}
+                            onFocus={() => setGenderKey("custom")}
+                            onChange={(e) => {
+                              setGenderKey("custom");
+                              setCustomGender(e.target.value);
+                            }}
+                            placeholder={ed.gender}
+                            aria-label={ed.genderCustom}
+                            className="w-full h-[62px] px-4 rounded-[12px] border border-[var(--ig-separator)] bg-transparent text-[16px] leading-[20px] text-[var(--ig-primary-text)] placeholder:text-[var(--ig-secondary-text)] outline-none focus:border-[var(--ig-primary-text)] transition-colors"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Official 54px Trigger Box */}
+            <button
+              type="button"
+              aria-haspopup="listbox"
+              aria-expanded={genderOpen}
+              onClick={() => setGenderOpen((o) => !o)}
+              className={`w-full h-[54px] px-4 rounded-[12px] border flex items-center justify-between text-[16px] leading-[20px] text-[var(--ig-primary-text)] transition-colors cursor-pointer ${
+                genderOpen
+                  ? "bg-[var(--ig-hover-bg)] border-[var(--ig-primary-button)] ring-1 ring-[var(--ig-primary-button)]"
+                  : "border-[var(--ig-separator)] hover:bg-[var(--ig-hover-bg)]"
+              }`}
+            >
+              <span className="truncate">{getGenderLabel()}</span>
+              <SettingsDownChevronIcon
+                size={12}
+                className={`text-[var(--ig-stroke)] shrink-0 transition-transform duration-150 ${
+                  genderOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+          </div>
+
+          <p className="text-[13px] leading-[16px] text-[var(--ig-secondary-text)] mt-2">
             {ed.genderNote}
           </p>
         </div>
 
-        {/* Show Account Suggestions Toggle Card */}
-        <div className="flex items-center justify-between gap-4 px-4 min-h-[74px] py-3.5 rounded-[20px] border border-[var(--ig-separator)]">
+        {/* Show Account Suggestions Toggle Card (official 90px min-height) */}
+        <div className="flex items-center justify-between gap-4 px-4 min-h-[90px] py-3 rounded-[20px] border border-[var(--ig-separator)]">
           <div className="min-w-0">
-            <div className="text-[15px] leading-[20px] text-[var(--ig-primary-text)]">
+            <div className="text-[17px] leading-[20px] font-normal text-[var(--ig-primary-text)]">
               {ed.showAccountSuggestions}
             </div>
-            <p className="text-[12px] leading-[16px] text-[var(--ig-secondary-text)] mt-1">
+            <p className="text-[13px] leading-[16px] text-[var(--ig-secondary-text)] mt-1">
               {ed.showAccountSuggestionsDesc}
             </p>
           </div>
@@ -328,103 +451,72 @@ export default function EditProfilePage() {
           />
         </div>
 
-        {/* Public Info Notice */}
-        <p className="text-[12px] leading-[16px] text-[var(--ig-secondary-text)] text-center pt-1">
+        {/* Official Centered Public Info Notice (13px/16px inline link) */}
+        <p className="text-[13px] leading-[16px] text-[var(--ig-secondary-text)] text-center">
           {ed.publicInfoNotice}{" "}
           <span className="text-[var(--ig-link-text)] hover:underline cursor-pointer">
             {ed.publicInfoLink}
           </span>
         </p>
 
-        {/* Full-Width Official 610x44 Submit Button */}
-        <div className="pt-1 space-y-2.5">
+        {/* Full-Width Official 44px Submit Button (#B8CDFF disabled in light mode, #4A5DF9 enabled) */}
+        <div className="!mt-3 space-y-2.5">
           <button
             type="submit"
-            disabled={saving}
-            className={`w-full h-[44px] rounded-[12px] text-white text-[14px] font-semibold transition-colors ${
-              isDirty
+            disabled={saving || !isDirty}
+            className={`w-full h-[44px] rounded-[12px] text-white text-[14px] leading-[18px] font-semibold transition-colors ${
+              isDirty && !saving
                 ? "bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] cursor-pointer"
-                : "bg-[#18208B] hover:bg-[#232da3] cursor-pointer"
-            } disabled:opacity-50`}
+                : "bg-[var(--ig-primary-button-disabled)] cursor-not-allowed"
+            }`}
           >
             {saving ? t.editProfile.saving : t.editProfile.submit}
           </button>
           {savedNotice && (
-            <div className="text-center text-[13px] text-emerald-400 font-medium">
+            <div className="text-center text-[13px] text-emerald-500 font-medium">
               {t.editProfile.savedNotice}
             </div>
           )}
         </div>
       </form>
 
-      {/* Official Prism Gender Selector Modal */}
-      {genderModalOpen && (
+      {/* Official Centered 302px "更换头像" Action Dialog */}
+      {photoModalOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={ed.changePhotoModalTitle}
           className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-center justify-center p-4"
-          onClick={() => setGenderModalOpen(false)}
+          onClick={() => setPhotoModalOpen(false)}
         >
           <div
-            className="w-full max-w-[380px] rounded-[16px] bg-[var(--ig-menu-bg)] border border-[var(--ig-subtle-border)] p-5"
+            className="w-full max-w-[302px] sm:max-w-[380px] rounded-[12px] bg-[var(--ig-elevated-bg)] overflow-hidden text-center"
             style={{ boxShadow: "var(--ig-shadow)" }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="text-[16px] font-bold text-center text-[var(--ig-primary-text)] pb-4 border-b border-[var(--ig-elevated-separator)]">
-              {ed.gender}
-            </div>
-
-            <div className="py-3 space-y-1">
-              {(
-                [
-                  { key: "female", label: ed.genderFemale },
-                  { key: "male", label: ed.genderMale },
-                  { key: "custom", label: ed.genderCustom },
-                  { key: "prefer_not_to_say", label: ed.genderPreferNot },
-                ] as Array<{ key: GenderKey; label: string }>
-              ).map((opt) => {
-                const selected = genderKey === opt.key;
-                return (
-                  <div key={opt.key}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setGenderKey(opt.key);
-                        if (opt.key !== "custom") setGenderModalOpen(false);
-                      }}
-                      className="flex items-center justify-between w-full px-2 py-3 rounded-lg hover:bg-[var(--ig-hover-bg)] text-[15px] text-[var(--ig-primary-text)] transition-colors"
-                    >
-                      <span>{opt.label}</span>
-                      <span
-                        className={`w-[22px] h-[22px] rounded-full flex items-center justify-center ${
-                          selected
-                            ? "bg-[var(--ig-primary-text)] text-[var(--ig-primary-bg)]"
-                            : "border border-[var(--ig-secondary-text)]"
-                        }`}
-                      >
-                        {selected && <SettingsCheckIcon size={13} />}
-                      </span>
-                    </button>
-                    {opt.key === "custom" && genderKey === "custom" && (
-                      <div className="px-2 pb-2">
-                        <input
-                          type="text"
-                          value={customGender}
-                          onChange={(e) => setCustomGender(e.target.value)}
-                          placeholder={ed.genderCustomPlaceholder}
-                          className="w-full h-[40px] px-3 rounded-lg border border-[var(--ig-separator)] bg-transparent text-[14px] text-[var(--ig-primary-text)] outline-none focus:border-[var(--ig-primary-text)]"
-                        />
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
+            <h3 className="py-6 px-6 text-[21px] font-bold leading-[25px] text-[var(--ig-primary-text)]">
+              {ed.changePhotoModalTitle}
+            </h3>
             <button
               type="button"
-              onClick={() => setGenderModalOpen(false)}
-              className="w-full h-[40px] mt-2 rounded-[10px] bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] text-white text-[14px] font-semibold"
+              onClick={() => fileRef.current?.click()}
+              className="w-full h-[48px] border-t border-[var(--ig-separator)] text-[15px] font-bold text-[var(--ig-primary-button)] hover:bg-[var(--ig-hover-bg)] transition-colors"
             >
-              {ed.done}
+              {ed.uploadPhoto}
+            </button>
+            <button
+              type="button"
+              onClick={handleRemoveAvatar}
+              className="w-full h-[48px] border-t border-[var(--ig-separator)] text-[15px] font-bold text-[var(--ig-destructive)] hover:bg-[var(--ig-hover-bg)] transition-colors"
+            >
+              {ed.removeCurrentPhoto}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPhotoModalOpen(false)}
+              className="w-full h-[48px] border-t border-[var(--ig-separator)] text-[15px] font-normal text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-bg)] transition-colors"
+            >
+              {t.feed.cancel}
             </button>
           </div>
         </div>

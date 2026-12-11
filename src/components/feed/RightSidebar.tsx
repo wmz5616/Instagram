@@ -73,11 +73,11 @@ export function RightSidebar() {
           >
             <UserAvatar src={user.avatarUrl} alt={user.username} size={44} />
             <div className="min-w-0">
-              <div className="flex items-center gap-1 font-semibold text-[14px] leading-[18px] truncate">
+              <div className="flex items-center gap-1 font-semibold text-[15px] leading-[18px] truncate">
                 <span className="truncate">{user.username}</span>
-                {user.isVerified && <VerifiedBadgeIcon size={12} />}
+                {user.isVerified && <VerifiedBadgeIcon size={14} />}
               </div>
-              <div className="text-[14px] text-[var(--ig-secondary-text)] leading-[18px] truncate">
+              <div className="text-[15px] text-[var(--ig-secondary-text)] leading-[18px] truncate">
                 {user.fullName}
               </div>
             </div>
@@ -105,12 +105,12 @@ export function RightSidebar() {
       )}
 
       <div className="flex items-center justify-between mb-4">
-        <span className="text-[14px] font-semibold text-[var(--ig-secondary-text)]">
+        <span className="text-[15px] leading-[18px] font-semibold text-[var(--ig-secondary-text)]">
           {t.rightSidebar.suggestedForYou}
         </span>
         <Link
           href="/explore"
-          className="text-[12px] font-semibold text-[var(--ig-primary-text)] hover:opacity-65"
+          className="text-[13px] leading-[16px] font-semibold text-[var(--ig-primary-text)] hover:opacity-65"
         >
           {t.rightSidebar.seeAll}
         </Link>
@@ -135,11 +135,11 @@ export function RightSidebar() {
                 >
                   <UserAvatar src={s.avatarUrl} alt={s.username} size={44} />
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1 text-[14px] font-semibold leading-[18px] truncate">
+                    <div className="flex items-center gap-1 text-[15px] font-semibold leading-[18px] truncate">
                       <span className="truncate">{s.username}</span>
-                      {s.isVerified && <VerifiedBadgeIcon size={12} />}
+                      {s.isVerified && <VerifiedBadgeIcon size={14} />}
                     </div>
-                    <div className="flex items-center gap-1.5 text-[12px] text-[var(--ig-secondary-text)] truncate mt-0.5">
+                    <div className="flex items-center gap-1.5 text-[13px] leading-[16px] text-[var(--ig-secondary-text)] truncate mt-0.5">
                       {s.mutualAvatars && s.mutualAvatars.length > 0 && (
                         <span className="flex items-center -space-x-1 shrink-0">
                           {s.mutualAvatars.slice(0, 2).map((av, idx) => (
@@ -159,7 +159,7 @@ export function RightSidebar() {
                 <button
                   type="button"
                   onClick={() => toggleFollow(s.username)}
-                  className={`text-[13px] font-medium shrink-0 ${
+                  className={`text-[15px] leading-[18px] font-semibold shrink-0 ${
                     s.isFollowing
                       ? "text-[var(--ig-secondary-text)] hover:text-[var(--ig-primary-text)]"
                       : "text-[var(--ig-link-text)] hover:text-[var(--ig-link-hover)]"

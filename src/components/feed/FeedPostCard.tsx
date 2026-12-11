@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
 import { fmt } from "@/i18n";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import { RichCaption } from "@/components/common/RichCaption";
+import { MediaCarousel } from "@/components/common/MediaCarousel";
 import {
   HeartIcon,
   CommentIcon,
@@ -14,10 +15,6 @@ import {
   BookmarkIcon,
   EllipsisIcon,
   VerifiedBadgeIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  AudioOnIcon,
-  AudioOffIcon,
 } from "@/components/icons/InstagramIcons";
 import { formatRelativeTime, formatCount, truncateAtWord } from "@/lib/format";
 import type { PostDTO } from "@/types/instagram";
@@ -40,12 +37,9 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
   const [likeAnimating, setLikeAnimating] = useState(false);
   const [captionExpanded, setCaptionExpanded] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [muted, setMuted] = useState(true);
   const [copied, setCopied] = useState(false);
 
-  const videoRef = useRef<HTMLVideoElement>(null);
   const isAuthor = user?.id === post.author.id;
-  const currentMedia = post.media[slideIdx] || post.media[0];
 
   const requireLogin = () => {
     if (!user) {
@@ -148,7 +142,7 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
             />
           </Link>
           <div className="min-w-0">
-            <div className="flex items-center gap-1 text-[14px] leading-[18px]">
+            <div className="flex items-center gap-1 text-[15px] leading-[18px]">
               <Link
                 href={`/${encodeURIComponent(post.author.username)}`}
                 className="font-semibold hover:opacity-70 truncate"
@@ -156,7 +150,7 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
                 {post.author.username}
               </Link>
               {post.author.isVerified && (
-                <VerifiedBadgeIcon size={12} className="shrink-0" />
+                <VerifiedBadgeIcon size={14} className="shrink-0" />
               )}
               <span className="text-[var(--ig-secondary-text)] mx-0.5">•</span>
               <span className="text-[var(--ig-secondary-text)] shrink-0">
@@ -176,7 +170,7 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
               )}
             </div>
             {post.location && (
-              <div className="text-[12px] text-[var(--ig-secondary-text)] leading-[16px] truncate">
+              <div className="text-[13px] text-[var(--ig-secondary-text)] leading-[16px] truncate">
                 {post.location}
               </div>
             )}
@@ -193,94 +187,30 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
         </button>
       </div>
 
-      {/* Media Frame: edge-to-edge 0px radius on mobile, rounded-6px on desktop */}
+      {/* Media Frame: edge-to-edge 0px radius on mobile, rounded-6px on desktop, supports touch swipe + mouse drag + trackpad */}
       <div
-        onDoubleClick={handleDoubleTap}
         className={`relative w-full ${aspectClass} rounded-none md:rounded-[6px] overflow-hidden bg-black border-y md:border border-[var(--ig-separator)] select-none`}
       >
-        {currentMedia?.mediaType === "VIDEO" ? (
-          <>
-            <video
-              ref={videoRef}
-              src={currentMedia.mediaUrl}
-              poster={currentMedia.thumbnailUrl || undefined}
-              muted={muted}
-              loop
-              autoPlay
-              playsInline
-              onClick={() => {
-                if (!videoRef.current) return;
-                if (videoRef.current.paused) videoRef.current.play();
-                else videoRef.current.pause();
-              }}
-              className="w-full h-full object-cover cursor-pointer"
-              style={{ filter: currentMedia.filterCss || undefined }}
-            />
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setMuted((m) => !m);
-              }}
-              className="absolute bottom-3.5 right-3.5 w-7 h-7 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-black/85"
-            >
-              {muted ? <AudioOffIcon size={13} /> : <AudioOnIcon size={13} />}
-            </button>
-          </>
-        ) : (
-          <img
-            src={currentMedia?.mediaUrl}
-            alt={currentMedia?.altText || post.caption || post.author.username}
-            className="w-full h-full object-cover"
-            style={{ filter: currentMedia?.filterCss || undefined }}
-            draggable={false}
-          />
-        )}
-
-        {showBigHeart && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <HeartIcon
-              size={96}
-              active
-              red
-              className="animate-ig-heart-burst drop-shadow-[0_6px_18px_rgba(0,0,0,0.45)]"
-            />
-          </div>
-        )}
-
-        {post.media.length > 1 && (
-          <>
-            <div className="opacity-0 hover:opacity-100 transition-opacity absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/70 text-white text-[12px] font-medium pointer-events-none">
-              {slideIdx + 1}/{post.media.length}
+        <MediaCarousel
+          media={post.media}
+          slideIdx={slideIdx}
+          onSlideChange={setSlideIdx}
+          altFallback={post.caption || post.author.username}
+          onDoubleTap={handleDoubleTap}
+          variant="feed"
+          showCounterBadge
+        >
+          {showBigHeart && (
+            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+              <HeartIcon
+                size={96}
+                active
+                red
+                className="animate-ig-heart-burst drop-shadow-[0_6px_18px_rgba(0,0,0,0.45)]"
+              />
             </div>
-
-            {slideIdx > 0 && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSlideIdx((i) => i - 1);
-                }}
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/85 text-black shadow flex items-center justify-center hover:bg-white"
-              >
-                <ChevronLeftIcon size={16} />
-              </button>
-            )}
-
-            {slideIdx < post.media.length - 1 && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setSlideIdx((i) => i + 1);
-                }}
-                className="absolute right-3 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-white/85 text-black shadow flex items-center justify-center hover:bg-white"
-              >
-                <ChevronRightIcon size={16} />
-              </button>
-            )}
-          </>
-        )}
+          )}
+        </MediaCarousel>
       </div>
 
       {/* Official 2026: Carousel pagination dots BELOW media frame */}
@@ -303,7 +233,7 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
 
       {/* Inline Action Bar (12px horizontal inset matching official 446px inner bar) */}
       <div className="flex items-center justify-between pt-2.5 pb-2 px-3">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-5">
           <button
             type="button"
             onClick={() => toggleLike(false)}
@@ -315,7 +245,7 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
             {!post.hideLikeCount &&
               !(user?.hideLikeAndShareCounts && user?.id !== post.author.id) &&
               likeCount > 0 && (
-              <span className="text-[14px] font-semibold">
+              <span className="text-[15px] leading-[18px] font-semibold">
                 {formatCount(likeCount, locale)}
               </span>
             )}
@@ -329,7 +259,7 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
             >
               <CommentIcon size={24} />
               {post.commentCount > 0 && (
-                <span className="text-[14px] font-semibold">
+                <span className="text-[15px] leading-[18px] font-semibold">
                   {formatCount(post.commentCount, locale)}
                 </span>
               )}
@@ -361,7 +291,7 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
         !(user?.hideLikeAndShareCounts && user?.id !== post.author.id) &&
         likeCount > 0 &&
         firstLiker && (
-        <div className="flex items-center gap-2 text-[14px] mb-1.5 px-3 text-[var(--ig-primary-text)]">
+        <div className="flex items-center gap-2 text-[15px] leading-[18px] mb-1.5 px-3 text-[var(--ig-primary-text)]">
           {post.likedByAvatars && post.likedByAvatars.length > 0 && (
             <span className="flex items-center -space-x-1.5 shrink-0">
               {post.likedByAvatars.slice(0, 2).map((av, idx) => (
@@ -390,7 +320,7 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
 
       {/* Caption */}
       {post.caption && (
-        <div className="text-[14px] leading-[19px] px-3 break-words">
+        <div className="text-[15px] leading-[20px] px-3 break-words">
           <Link
             href={`/${encodeURIComponent(post.author.username)}`}
             className="font-semibold hover:opacity-70 mr-1.5"

@@ -11,10 +11,12 @@ interface IgSwitchProps {
 
 /**
  * Pixel-accurate 2026 Instagram Prism 40x24 pill toggle switch:
- * - Dark mode ON:  solid #F8F9F9 track + right #0C1014 20x20 thumb
- * - Dark mode OFF: #2B3036 bordered track + left #0C1014 20x20 thumb
- * - Light mode ON: solid #0C1014 track + right #FFFFFF 20x20 thumb
- * - Light mode OFF: #DBDFE4 track + left #FFFFFF 20x20 thumb
+ * - Track: 40x24px, borderRadius 16px, no border
+ * - Thumb: 20x20px circle, 2px inset (translate-x-[2px] OFF, translate-x-[18px] ON)
+ * - Light mode ON: #0C1014 track + #FFFFFF thumb
+ * - Light mode OFF: #6A717A track + #FFFFFF thumb
+ * - Dark mode ON: #F5F5F5 track + #0C1014 thumb
+ * - Dark mode OFF: #363C44 track + #0C1014 thumb
  */
 export function IgSwitch({
   checked,
@@ -34,12 +36,12 @@ export function IgSwitch({
         disabled ? "opacity-40 cursor-not-allowed" : "cursor-pointer"
       } ${
         checked
-          ? "bg-[var(--ig-primary-text)] border border-transparent"
-          : "bg-[var(--ig-switch-off-bg,rgba(128,128,128,0.28))] border border-[var(--ig-switch-off-border,rgba(168,168,168,0.35))]"
+          ? "bg-[var(--ig-primary-text)]"
+          : "bg-[var(--ig-switch-off-bg)]"
       }`}
     >
       <span
-        className={`pointer-events-none block w-[18px] h-[18px] rounded-full transition-transform duration-200 ease-out bg-[var(--ig-primary-bg)] ${
+        className={`pointer-events-none block w-[20px] h-[20px] rounded-full transition-transform duration-200 ease-out bg-[var(--ig-primary-bg)] ${
           checked ? "translate-x-[18px]" : "translate-x-[2px]"
         }`}
       />

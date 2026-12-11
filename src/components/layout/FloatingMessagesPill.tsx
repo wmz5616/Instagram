@@ -47,7 +47,7 @@ export function FloatingMessagesPill() {
             </span>
           )}
         </span>
-        <span className="text-[16px] font-bold tracking-tight">{t.nav.messages}</span>
+        <span className="text-[17px] leading-[20px] font-bold tracking-tight">{t.nav.messages}</span>
       </div>
 
       {recentPeers.length > 0 && (

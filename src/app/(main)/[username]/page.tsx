@@ -7,6 +7,8 @@ import { useApp } from "@/context/AppContext";
 import { fmt } from "@/i18n";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import { AccountSwitcherModal } from "@/components/common/AccountSwitcherModal";
+import { NoteComposerModal } from "@/components/direct/NoteComposerModal";
+import { NotFoundView } from "@/components/common/NotFoundView";
 import {
   VerifiedBadgeIcon,
   SettingsGearIcon,
@@ -22,10 +24,11 @@ import {
   AddPersonIcon,
   ChevronDownIcon,
   CloseIcon,
+  SearchIcon,
 } from "@/components/icons/InstagramIcons";
 import { SettingsBackChevronIcon } from "@/components/icons/SettingsIcons";
 import { formatCount } from "@/lib/format";
-import type { PostDTO, UserSummary } from "@/types/instagram";
+import type { PostDTO, UserSummary, UserNoteDTO } from "@/types/instagram";
 
 interface ProfileData {
   id: string;
@@ -65,8 +68,23 @@ function ProfileContent() {
 
   const [connType, setConnType] = useState<null | "followers" | "following">(null);
   const [connUsers, setConnUsers] = useState<UserSummary[]>([]);
+  const [connQuery, setConnQuery] = useState("");
   const [connLoading, setConnLoading] = useState(false);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [myNote, setMyNote] = useState<UserNoteDTO | null>(null);
+  const [noteModalOpen, setNoteModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!user) {
+      setMyNote(null);
+      return;
+    }
+    fetch("/api/notes", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d) setMyNote(d.myNote || null);
+      });
+  }, [user]);
 
   useEffect(() => {
     if (!username) return;
@@ -138,6 +156,7 @@ function ProfileContent() {
   const openConnections = async (type: "followers" | "following") => {
     if (!profile) return;
     setConnType(type);
+    setConnQuery("");
     setConnLoading(true);
     try {
       const res = await fetch(
@@ -189,17 +208,7 @@ function ProfileContent() {
   }
 
   if (notFound || !profile) {
-    return (
-      <div className="max-w-[600px] mx-auto px-5 py-24 text-center">
-        <h1 className="text-2xl font-semibold mb-3">{t.profile.notFoundTitle}</h1>
-        <p className="text-sm text-[var(--ig-secondary-text)] mb-6">
-          {t.profile.notFoundDesc}
-        </p>
-        <Link href="/" className="text-sm font-semibold text-[var(--ig-link-text)]">
-          {t.profile.backHome}
-        </Link>
-      </div>
-    );
+    return <NotFoundView />;
   }
 
   const activeItems =
@@ -218,7 +227,7 @@ function ProfileContent() {
         {profile.isSelf ? (
           <>
             <Link
-              href="/accounts/edit"
+              href="/accounts/settings"
               aria-label={t.more.settings}
               className="w-8 h-8 flex items-center justify-center text-[var(--ig-primary-text)] active:opacity-60"
             >
@@ -227,9 +236,9 @@ function ProfileContent() {
             <button
               type="button"
               onClick={() => setSwitcherOpen(true)}
-              className="flex items-center gap-1 font-semibold text-[16px] truncate max-w-[60%] active:opacity-65"
+              className="flex items-center gap-1 font-semibold text-[16px] leading-[22px] max-w-[60%] min-w-0 active:opacity-65"
             >
-              <span className="truncate">{profile.username}</span>
+              <span className="truncate leading-[22px]">{profile.username}</span>
               <ChevronDownIcon size={12} className="shrink-0" />
             </button>
             <a
@@ -252,8 +261,8 @@ function ProfileContent() {
             >
               <SettingsBackChevronIcon size={24} />
             </button>
-            <div className="flex items-center gap-1 font-semibold text-[16px] truncate max-w-[65%]">
-              <span className="truncate">{profile.username}</span>
+            <div className="flex items-center gap-1 font-semibold text-[16px] leading-[22px] max-w-[65%] min-w-0">
+              <span className="truncate leading-[22px]">{profile.username}</span>
               {profile.isVerified && <VerifiedBadgeIcon size={13} className="shrink-0" />}
             </div>
             <button
@@ -272,11 +281,17 @@ function ProfileContent() {
         <div className="flex items-center gap-6 mb-3">
           <div className="relative shrink-0 pt-3">
             {profile.isSelf && (
-              <div className="absolute -top-2 left-1/2 -translate-x-1/2 bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[var(--ig-secondary-text)] text-[11px] px-2.5 py-1 rounded-[12px] shadow-md whitespace-nowrap z-10">
-                {t.profile.noteBubble}
+              <button
+                type="button"
+                onClick={() => setNoteModalOpen(true)}
+                className={`absolute -top-2 left-1/2 -translate-x-1/2 max-w-[96px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[11px] px-2.5 py-1 rounded-[12px] shadow-md truncate z-10 cursor-pointer hover:scale-105 transition-transform ${
+                  myNote ? "text-[var(--ig-primary-text)] font-medium" : "text-[var(--ig-secondary-text)]"
+                }`}
+              >
+                {myNote ? myNote.text : t.profile.noteBubble}
                 <span className="absolute -bottom-1 left-3.5 w-2 h-2 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
                 <span className="absolute -bottom-2 left-5 w-1.5 h-1.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
-              </div>
+              </button>
             )}
             <UserAvatar
               src={profile.avatarUrl}
@@ -419,11 +434,17 @@ function ProfileContent() {
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 sm:gap-11 mb-6">
           <div className="relative shrink-0 pt-3">
             {profile.isSelf && (
-              <div className="absolute -top-2 left-1/2 -translate-x-1/2 bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[var(--ig-secondary-text)] text-[12px] px-3 py-1.5 rounded-[14px] shadow-md whitespace-nowrap z-10">
-                {t.profile.noteBubble}
+              <button
+                type="button"
+                onClick={() => setNoteModalOpen(true)}
+                className={`absolute -top-2 left-1/2 -translate-x-1/2 max-w-[140px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[12px] px-3 py-1.5 rounded-[14px] shadow-md truncate z-10 cursor-pointer hover:scale-105 transition-transform ${
+                  myNote ? "text-[var(--ig-primary-text)] font-medium" : "text-[var(--ig-secondary-text)]"
+                }`}
+              >
+                {myNote ? myNote.text : t.profile.noteBubble}
                 <span className="absolute -bottom-1 left-4 w-2.5 h-2.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
                 <span className="absolute -bottom-2.5 left-6 w-1.5 h-1.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
-              </div>
+              </button>
             )}
             <UserAvatar
               src={profile.avatarUrl}
@@ -436,9 +457,9 @@ function ProfileContent() {
 
           <div className="flex-1 min-w-0 space-y-2.5">
             <div className="flex items-center gap-2.5">
-              <h1 className="text-[24px] font-bold tracking-tight flex items-center gap-1.5">
+              <h1 className="text-[25px] leading-[30px] font-bold tracking-tight flex items-center gap-1.5">
                 <span>{profile.username}</span>
-                {profile.isVerified && <VerifiedBadgeIcon size={17} />}
+                {profile.isVerified && <VerifiedBadgeIcon size={18} />}
               </h1>
               {profile.isSelf ? (
                 <Link
@@ -446,11 +467,11 @@ function ProfileContent() {
                   className="p-1.5 hover:opacity-65"
                   aria-label={t.more.settings}
                 >
-                  <SettingsGearIcon size={22} />
+                  <SettingsGearIcon size={24} />
                 </Link>
               ) : (
                 <button type="button" className="p-1.5 hover:opacity-65">
-                  <EllipsisIcon size={22} />
+                  <EllipsisIcon size={24} />
                 </button>
               )}
             </div>
@@ -494,7 +515,7 @@ function ProfileContent() {
               </button>
             </div>
 
-            <div className="text-[14px] leading-[19px] space-y-1.5 pt-1">
+            <div className="text-[15px] leading-[20px] space-y-1.5 pt-1">
               {profile.bio && (
                 <p className="whitespace-pre-line break-words">{profile.bio}</p>
               )}
@@ -517,16 +538,16 @@ function ProfileContent() {
                   href="https://www.threads.net"
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] text-xs font-medium"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] text-[13px] font-medium"
                 >
-                  <ThreadsIcon size={13} />
+                  <ThreadsIcon size={14} />
                   <span>{profile.username}</span>
                 </a>
               </div>
               {!profile.isSelf &&
                 profile.mutualFollowers &&
                 profile.mutualFollowers.length > 0 && (
-                  <div className="flex items-center gap-2 pt-1.5 text-[12px] text-[var(--ig-secondary-text)]">
+                  <div className="flex items-center gap-2 pt-1.5 text-[13px] leading-[16px] text-[var(--ig-secondary-text)]">
                     <span className="flex items-center -space-x-1.5 shrink-0">
                       {profile.mutualFollowers.slice(0, 3).map((mf, idx) => (
                         <img
@@ -558,14 +579,14 @@ function ProfileContent() {
             <>
               <Link
                 href="/accounts/edit"
-                className="flex-1 h-[44px] rounded-[12px] bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] flex items-center justify-center text-[14px] font-semibold transition-colors"
+                className="flex-1 h-[44px] rounded-[12px] bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] flex items-center justify-center text-[15px] font-semibold transition-colors"
               >
                 {t.profile.editProfile}
               </Link>
               <button
                 type="button"
                 onClick={() => openCreateModal("post")}
-                className="flex-1 h-[44px] rounded-[12px] bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] flex items-center justify-center text-[14px] font-semibold transition-colors"
+                className="flex-1 h-[44px] rounded-[12px] bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] flex items-center justify-center text-[15px] font-semibold transition-colors"
               >
                 {t.profile.shareNewPost}
               </button>
@@ -575,7 +596,7 @@ function ProfileContent() {
               <button
                 type="button"
                 onClick={toggleFollow}
-                className={`flex-1 h-[44px] rounded-[12px] flex items-center justify-center gap-1.5 text-[14px] font-semibold transition-colors ${
+                className={`flex-1 h-[44px] rounded-[12px] flex items-center justify-center gap-1.5 text-[15px] font-semibold transition-colors ${
                   profile.isFollowing
                     ? "bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] text-[var(--ig-primary-text)]"
                     : "bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] text-white"
@@ -730,107 +751,189 @@ function ProfileContent() {
         )}
       </div>
 
-      {connType && (
-        <div
-          className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-center justify-center p-4"
-          onClick={() => setConnType(null)}
-        >
-          <div
-            className="w-full max-w-[400px] rounded-2xl bg-[var(--ig-menu-bg)] overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--ig-elevated-separator)]">
-              <span className="w-6" />
-              <h3 className="font-semibold text-[16px]">
-                {connType === "followers"
-                  ? t.profile.followersModal
-                  : t.profile.followingModal}
-              </h3>
-              <button type="button" onClick={() => setConnType(null)}>
-                <CloseIcon size={18} />
-              </button>
-            </div>
-            <div className="max-h-[380px] overflow-y-auto py-2">
-              {connLoading ? (
-                <div className="py-10 text-center text-sm text-[var(--ig-secondary-text)]">
-                  {t.feed.loading}
-                </div>
-              ) : connUsers.length === 0 ? (
-                <div className="py-10 text-center text-sm text-[var(--ig-secondary-text)]">
-                  {t.profile.noUsersYet}
-                </div>
-              ) : (
-                connUsers.map((u) => (
-                  <div
-                    key={u.id}
-                    className="flex items-center justify-between px-4 py-2.5 hover:bg-[var(--ig-hover-bg)]"
-                  >
-                    <Link
-                      href={`/${encodeURIComponent(u.username)}`}
-                      onClick={() => setConnType(null)}
-                      className="flex items-center gap-3 min-w-0"
-                    >
-                      <UserAvatar src={u.avatarUrl} alt={u.username} size={42} />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1 font-semibold text-sm truncate">
-                          <span>{u.username}</span>
-                          {u.isVerified && <VerifiedBadgeIcon size={12} />}
-                        </div>
-                        <div className="text-xs text-[var(--ig-secondary-text)] truncate">
-                          {u.fullName}
-                        </div>
-                      </div>
-                    </Link>
+      {connType && (() => {
+        const q = connQuery.trim().toLowerCase();
+        const filteredConnUsers = q
+          ? connUsers.filter(
+              (u) =>
+                u.username.toLowerCase().includes(q) ||
+                u.fullName.toLowerCase().includes(q)
+            )
+          : connUsers;
+        const connTitle =
+          connType === "followers"
+            ? t.profile.followersModal
+            : t.profile.followingModal;
 
-                    {user && user.id !== u.id && (
-                      <button
-                        type="button"
-                        onClick={() => toggleConnFollow(u.username)}
-                        className={`px-4 py-1.5 rounded-lg text-xs font-semibold ${
-                          u.isFollowing
-                            ? "bg-[var(--ig-secondary-bg)] text-[var(--ig-primary-text)]"
-                            : "bg-[var(--ig-primary-button)] text-white"
-                        }`}
-                      >
-                        {u.isFollowing ? t.feed.following : t.feed.follow}
-                      </button>
+        const renderUserList = () =>
+          connLoading ? (
+            <div className="py-10 text-center text-sm text-[var(--ig-secondary-text)]">
+              {t.feed.loading}
+            </div>
+          ) : filteredConnUsers.length === 0 ? (
+            <div className="py-10 text-center text-sm text-[var(--ig-secondary-text)]">
+              {t.profile.noUsersYet}
+            </div>
+          ) : (
+            filteredConnUsers.map((u) => (
+              <div
+                key={u.id}
+                className="flex items-center justify-between gap-3 px-4 py-2 hover:bg-[var(--ig-hover-bg)] transition-colors"
+              >
+                <Link
+                  href={`/${encodeURIComponent(u.username)}`}
+                  onClick={() => setConnType(null)}
+                  className="flex items-center gap-3 min-w-0 flex-1"
+                >
+                  <UserAvatar
+                    src={u.avatarUrl}
+                    alt={u.username}
+                    size={44}
+                    hasStory={u.hasActiveStory}
+                    hasUnreadStory={u.hasUnreadStory}
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1 font-semibold text-[14px] leading-[18px] truncate">
+                      <span className="truncate">{u.username}</span>
+                      {u.isVerified && <VerifiedBadgeIcon size={13} className="shrink-0" />}
+                    </div>
+                    {u.fullName && (
+                      <div className="text-[14px] leading-[18px] text-[var(--ig-secondary-text)] truncate">
+                        {u.fullName}
+                      </div>
                     )}
                   </div>
-                ))
-              )}
-              {!profile.isSelf &&
-                profile.mutualFollowers &&
-                profile.mutualFollowers.length > 0 && (
-                  <div className="flex items-center gap-2 pt-1.5 text-[12px] text-[var(--ig-secondary-text)]">
-                    <span className="flex items-center -space-x-1.5 shrink-0">
-                      {profile.mutualFollowers.slice(0, 3).map((mf, idx) => (
-                        <img
-                          key={idx}
-                          src={mf.avatarUrl}
-                          alt={mf.username}
-                          className="w-[18px] h-[18px] rounded-full object-cover ring-2 ring-[var(--ig-primary-bg)]"
-                        />
-                      ))}
-                    </span>
-                    <span className="truncate">
-                      {profile.mutualFollowers.length === 1
-                        ? fmt(t.rightSidebar.followedByOne, {
-                            name: profile.mutualFollowers[0].username,
-                          })
-                        : fmt(t.rightSidebar.followedByMany, {
-                            name: profile.mutualFollowers[0].username,
-                            count: profile.mutualFollowers.length - 1,
-                          })}
-                    </span>
-                  </div>
+                </Link>
+
+                {user && user.id !== u.id && (
+                  <button
+                    type="button"
+                    onClick={() => toggleConnFollow(u.username)}
+                    className={`min-w-[78px] h-[32px] px-4 rounded-[8px] text-[14px] font-semibold shrink-0 transition-colors ${
+                      u.isFollowing
+                        ? "bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] text-[var(--ig-primary-text)]"
+                        : "bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] text-white"
+                    }`}
+                  >
+                    {u.isFollowing ? t.feed.following : t.feed.follow}
+                  </button>
                 )}
+              </div>
+            ))
+          );
+
+        return (
+          <>
+            {/* Official 2026 Mobile Full-Screen Connections Page (< md, sits above 50px bottom nav) */}
+            <div className="md:hidden fixed inset-x-0 top-0 bottom-[50px] z-40 bg-[var(--ig-primary-bg)] text-[var(--ig-primary-text)] flex flex-col">
+              {/* Official 44px Top Bar: `<` | centered `关注`/`粉丝` | empty right spacer */}
+              <header className="h-[44px] px-4 flex items-center justify-between shrink-0 bg-[var(--ig-primary-bg)]">
+                <button
+                  type="button"
+                  onClick={() => setConnType(null)}
+                  aria-label={t.more.back}
+                  className="w-8 h-8 -ml-1.5 flex items-center justify-center text-[var(--ig-primary-text)] active:opacity-60"
+                >
+                  <SettingsBackChevronIcon size={24} />
+                </button>
+                <h1 className="text-[17px] leading-[18px] font-semibold text-[var(--ig-primary-text)]">
+                  {connTitle}
+                </h1>
+                <span className="w-8" aria-hidden="true" />
+              </header>
+
+              {/* Official Search Input Bar */}
+              <div className="px-4 pt-1 pb-2.5 shrink-0">
+                <div className="h-[36px] rounded-[10px] bg-[var(--ig-secondary-bg)] px-3 flex items-center gap-2">
+                  <SearchIcon
+                    size={16}
+                    className="text-[var(--ig-secondary-text)] shrink-0"
+                  />
+                  <input
+                    type="text"
+                    value={connQuery}
+                    onChange={(e) => setConnQuery(e.target.value)}
+                    placeholder={t.nav.search}
+                    aria-label={t.nav.search}
+                    className="w-full bg-transparent text-[15px] text-[var(--ig-primary-text)] placeholder:text-[var(--ig-secondary-text)] outline-none"
+                  />
+                  {connQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setConnQuery("")}
+                      aria-label={t.feed.cancel}
+                      className="text-xs text-[var(--ig-secondary-text)] shrink-0"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Scrollable User List */}
+              <div className="flex-1 overflow-y-auto pb-3">
+                {renderUserList()}
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+
+            {/* Official 2026 Desktop Centered Modal (md+) */}
+            <div
+              className="hidden md:flex fixed inset-0 z-50 bg-[var(--ig-overlay)] items-center justify-center p-4"
+              onClick={() => setConnType(null)}
+            >
+              <div
+                className="w-full max-w-[400px] rounded-[16px] bg-[var(--ig-menu-bg)] border border-[var(--ig-subtle-border)] overflow-hidden"
+                style={{ boxShadow: "var(--ig-shadow)" }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between px-4 h-[44px] border-b border-[var(--ig-elevated-separator)]">
+                  <span className="w-6" />
+                  <h3 className="font-semibold text-[16px]">{connTitle}</h3>
+                  <button
+                    type="button"
+                    onClick={() => setConnType(null)}
+                    aria-label={t.feed.cancel}
+                    className="w-6 h-6 flex items-center justify-center hover:opacity-70"
+                  >
+                    <CloseIcon size={18} />
+                  </button>
+                </div>
+
+                <div className="px-4 py-2.5">
+                  <div className="h-[34px] rounded-[8px] bg-[var(--ig-secondary-bg)] px-3 flex items-center gap-2">
+                    <SearchIcon
+                      size={14}
+                      className="text-[var(--ig-secondary-text)] shrink-0"
+                    />
+                    <input
+                      type="text"
+                      value={connQuery}
+                      onChange={(e) => setConnQuery(e.target.value)}
+                      placeholder={t.nav.search}
+                      aria-label={t.nav.search}
+                      className="w-full bg-transparent text-[14px] text-[var(--ig-primary-text)] placeholder:text-[var(--ig-secondary-text)] outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="max-h-[360px] overflow-y-auto pb-2">
+                  {renderUserList()}
+                </div>
+              </div>
+            </div>
+          </>
+        );
+      })()}
       <AccountSwitcherModal
         open={switcherOpen}
         onClose={() => setSwitcherOpen(false)}
+      />
+      <NoteComposerModal
+        open={noteModalOpen}
+        existingNote={myNote}
+        viewingPeerNote={null}
+        onClose={() => setNoteModalOpen(false)}
+        onNoteUpdated={(note) => setMyNote(note)}
       />
     </div>
   );
