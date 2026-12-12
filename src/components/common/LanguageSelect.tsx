@@ -44,7 +44,7 @@ export function LanguageSelect({
     <div ref={rootRef} className={`relative inline-block ${className}`}>
       <button
         type="button"
-        aria-label="Language"
+        aria-label={currentLang.nativeName}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         className="inline-flex items-center gap-1.5 text-[12px] text-[var(--ig-secondary-text)] hover:text-[var(--ig-primary-text)] transition-colors cursor-pointer"

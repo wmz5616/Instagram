@@ -4,8 +4,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
-import { SearchIcon, MoonIcon, SunIcon, CloseIcon } from "@/components/icons/InstagramIcons";
+import { SearchIcon, MoonIcon, SunIcon } from "@/components/icons/InstagramIcons";
 import { AccountSwitcherModal } from "@/components/common/AccountSwitcherModal";
+import { ReportProblemModal } from "@/components/common/ReportProblemModal";
 import {
   MetaInfinityIcon,
   SettingsEditProfileIcon,
@@ -43,7 +44,6 @@ import {
   SettingsRightChevronIcon,
 } from "@/components/icons/SettingsIcons";
 import { SettingsFooter } from "./SettingsFooter";
-import type { UserSettingsData } from "@/types/instagram";
 
 interface SettingsMenuItem {
   id: string;
@@ -67,13 +67,10 @@ interface SettingsMenuSection {
 export function SettingsShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, theme, logout, refreshMe, t } = useApp();
+  const { user, theme, logout, t } = useApp();
   const [searchQuery, setSearchQuery] = useState("");
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [reportText, setReportText] = useState("");
-  const [reportSending, setReportSending] = useState(false);
-  const [reportDone, setReportDone] = useState(false);
 
   const cleanPath = pathname.replace(/\/+$/, "");
   const isMobileSettingsMenu = cleanPath === "/accounts/settings";
@@ -119,6 +116,7 @@ export function SettingsShell({ children }: { children: React.ReactNode }) {
             href: "/accounts/your_activity",
             label: m.yourActivity,
             icon: <SettingsActivityIcon size={24} />,
+            mobileOnly: true,
           },
           {
             id: "notifications",
@@ -259,6 +257,7 @@ export function SettingsShell({ children }: { children: React.ReactNode }) {
             href: "/accounts/switch_appearance",
             label: m.switchAppearance,
             icon: theme === "dark" ? <MoonIcon size={24} /> : <SunIcon size={24} />,
+            mobileOnly: true,
           },
           {
             id: "language",
@@ -405,47 +404,11 @@ export function SettingsShell({ children }: { children: React.ReactNode }) {
 
   const handleAction = (action: SettingsMenuItem["action"]) => {
     if (action === "report") {
-      setReportText("");
-      setReportDone(false);
       setReportOpen(true);
     } else if (action === "logout") {
       logout();
     } else if (action === "switch_account") {
       setSwitcherOpen(true);
-    }
-  };
-
-  const handleSubmitReport = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!reportText.trim() || reportSending) return;
-    setReportSending(true);
-    try {
-      const existing = ((user?.settingsJson as UserSettingsData | null)?.supportTickets || []) as Array<{
-        id: string;
-        text: string;
-        createdAt: string;
-        status: string;
-      }>;
-      const nextTickets = [
-        {
-          id: `tkt_${Date.now()}`,
-          text: reportText.trim(),
-          createdAt: new Date().toISOString(),
-          status: "received",
-        },
-        ...existing,
-      ].slice(0, 30);
-
-      await fetch("/api/users/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ settingsJson: { supportTickets: nextTickets } }),
-      });
-      await refreshMe();
-      setReportDone(true);
-      setReportText("");
-    } finally {
-      setReportSending(false);
     }
   };
 
@@ -455,17 +418,15 @@ export function SettingsShell({ children }: { children: React.ReactNode }) {
       <>
         <div className={`flex ${item.subtitle ? "items-start" : "items-center"} gap-3 min-w-0`}>
           <span
-            className={`shrink-0 mt-0.5 ${
-              item.destructive ? "text-[var(--ig-destructive)]" : "text-[var(--ig-primary-text)]"
-            }`}
+            className={`shrink-0 mt-0.5 ${item.destructive ? "text-[var(--ig-destructive)]" : "text-[var(--ig-primary-text)]"
+              }`}
           >
             {item.icon}
           </span>
           <div className="min-w-0 text-left">
             <div
-              className={`text-[15px] leading-[19px] font-normal truncate ${
-                item.destructive ? "text-[var(--ig-destructive)]" : "text-[var(--ig-primary-text)]"
-              }`}
+              className={`text-[15px] leading-[19px] font-normal truncate ${item.destructive ? "text-[var(--ig-destructive)]" : "text-[var(--ig-primary-text)]"
+                }`}
             >
               {item.label}
             </div>
@@ -485,9 +446,8 @@ export function SettingsShell({ children }: { children: React.ReactNode }) {
       </>
     );
 
-    const baseClass = `flex items-center justify-between w-full px-4 rounded-[8px] transition-colors cursor-pointer ${
-      item.subtitle ? "py-3 items-start" : "h-[48px]"
-    } ${active ? "bg-[var(--ig-hover-bg)]" : "hover:bg-[var(--ig-hover-bg)]"}`;
+    const baseClass = `flex items-center justify-between w-full px-4 rounded-[8px] transition-colors cursor-pointer ${item.subtitle ? "py-3 items-start" : "h-[48px]"
+      } ${active ? "bg-[var(--ig-hover-bg)]" : "hover:bg-[var(--ig-hover-bg)]"}`;
 
     if (item.href) {
       return (
@@ -514,19 +474,17 @@ export function SettingsShell({ children }: { children: React.ReactNode }) {
       <>
         <div className={`flex ${item.subtitle ? "items-start" : "items-center"} gap-3.5 min-w-0`}>
           <span
-            className={`shrink-0 ${item.subtitle ? "mt-0.5" : ""} ${
-              item.destructive ? "text-[var(--ig-destructive)]" : "text-[var(--ig-primary-text)]"
-            }`}
+            className={`shrink-0 ${item.subtitle ? "mt-0.5" : ""} ${item.destructive ? "text-[var(--ig-destructive)]" : "text-[var(--ig-primary-text)]"
+              }`}
           >
             {item.icon}
           </span>
           <div className="min-w-0 text-left">
             <div
-              className={`text-[16px] leading-[20px] truncate ${
-                item.destructive
+              className={`text-[16px] leading-[20px] truncate ${item.destructive
                   ? "text-[var(--ig-destructive)] font-medium"
                   : "text-[var(--ig-primary-text)]"
-              }`}
+                }`}
             >
               {item.label}
             </div>
@@ -553,9 +511,8 @@ export function SettingsShell({ children }: { children: React.ReactNode }) {
       </>
     );
 
-    const baseClass = `flex items-center justify-between w-full px-3 rounded-[8px] active:bg-[var(--ig-hover-bg)] transition-colors ${
-      item.subtitle ? "py-3 items-start" : "h-[50px]"
-    }`;
+    const baseClass = `flex items-center justify-between w-full px-3 rounded-[8px] active:bg-[var(--ig-hover-bg)] transition-colors ${item.subtitle ? "py-3 items-start" : "h-[50px]"
+      }`;
 
     if (item.href) {
       return (
@@ -579,8 +536,7 @@ export function SettingsShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-[calc(100dvh-50px)] lg:h-screen w-full lg:overflow-hidden bg-[var(--ig-primary-bg)] text-[var(--ig-primary-text)]">
-      {/* Official 2026 Left Settings Sidebar (415px total width including gutters) */}
-      <aside className="hidden lg:flex flex-col w-[415px] shrink-0 h-full overflow-y-auto pt-10 pb-8 pl-[50px] pr-[33px]">
+      <aside className="hidden lg:flex flex-col w-[420px] shrink-0 h-full overflow-y-auto no-scrollbar pt-10 pb-8 pl-[44px] pr-[44px]">
         <h1 className="text-[21px] font-bold leading-[25px] text-[var(--ig-primary-text)] px-4 mb-6">
           {t.settings.title}
         </h1>
@@ -719,75 +675,10 @@ export function SettingsShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      {/* Report a Problem Modal (persists to MySQL settingsJson.supportTickets) */}
-      {reportOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-center justify-center p-4"
-          onClick={() => setReportOpen(false)}
-        >
-          <div
-            className="w-full max-w-[420px] rounded-[16px] bg-[var(--ig-menu-bg)] border border-[var(--ig-subtle-border)] overflow-hidden"
-            style={{ boxShadow: "var(--ig-shadow)" }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="h-[46px] px-4 border-b border-[var(--ig-elevated-separator)] flex items-center justify-between">
-              <span className="w-6" />
-              <h3 className="text-[16px] font-semibold">{t.settings.generic.reportModalTitle}</h3>
-              <button
-                type="button"
-                onClick={() => setReportOpen(false)}
-                aria-label={t.feed.cancel}
-                className="p-1 text-[var(--ig-primary-text)] hover:opacity-70"
-              >
-                <CloseIcon size={18} />
-              </button>
-            </div>
-            <form onSubmit={handleSubmitReport} className="p-5 space-y-4">
-              {reportDone ? (
-                <div className="py-4 text-center space-y-4">
-                  <p className="text-[14px] text-emerald-500 font-medium">
-                    {t.settings.generic.reportSuccess}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setReportOpen(false)}
-                    className="px-6 h-[38px] rounded-[10px] bg-[var(--ig-primary-button)] text-white text-[14px] font-semibold"
-                  >
-                    {t.settings.edit.done}
-                  </button>
-                </div>
-              ) : (
-                <>
-                  <textarea
-                    rows={4}
-                    required
-                    value={reportText}
-                    onChange={(e) => setReportText(e.target.value)}
-                    placeholder={t.settings.generic.reportPlaceholder}
-                    className="w-full p-3.5 rounded-[12px] border border-[var(--ig-separator)] bg-transparent text-[14px] outline-none focus:border-[var(--ig-primary-text)] resize-none"
-                  />
-                  <div className="flex justify-end gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setReportOpen(false)}
-                      className="px-4 h-[38px] rounded-[10px] bg-[var(--ig-secondary-button)] text-[14px] font-semibold"
-                    >
-                      {t.feed.cancel}
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={reportSending || !reportText.trim()}
-                      className="px-5 h-[38px] rounded-[10px] bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] disabled:opacity-40 text-white text-[14px] font-semibold"
-                    >
-                      {t.settings.generic.reportSubmit}
-                    </button>
-                  </div>
-                </>
-              )}
-            </form>
-          </div>
-        </div>
-      )}
+      <ReportProblemModal
+        open={reportOpen}
+        onClose={() => setReportOpen(false)}
+      />
 
       <AccountSwitcherModal
         open={switcherOpen}

@@ -43,6 +43,8 @@ export interface Messages {
     light: string;
     back: string;
     active: string;
+    darkMode: string;
+    loginExistingAccount: string;
   };
   stories: {
     yourStory: string;
@@ -74,6 +76,15 @@ export interface Messages {
     caughtUpDesc: string;
     postNotFound: string;
     returnToFeed: string;
+    report: string;
+    unfollowShort: string;
+    addToFavorites: string;
+    aboutAccount: string;
+    goToPost: string;
+    shareTo: string;
+    embed: string;
+    embedCopied: string;
+    reportedNotice: string;
   };
   rightSidebar: {
     switch: string;
@@ -163,6 +174,7 @@ export interface Messages {
     originalAudio: string;
     prevReel: string;
     nextReel: string;
+    seeTranslation: string;
   };
   direct: {
     newMessage: string;
@@ -212,9 +224,12 @@ export interface Messages {
   notifications: {
     title: string;
     filterAll: string;
+    filterFollowing: string;
     filterLikes: string;
     filterComments: string;
     filterFollows: string;
+    filterTags: string;
+    filterVerified: string;
     today: string;
     earlier: string;
     loginPrompt: string;

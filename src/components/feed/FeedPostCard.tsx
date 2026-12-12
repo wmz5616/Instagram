@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
@@ -37,7 +37,32 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
   const [likeAnimating, setLikeAnimating] = useState(false);
   const [captionExpanded, setCaptionExpanded] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [noticeText, setNoticeText] = useState<string | null>(null);
+  const optionsRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!optionsOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (optionsRef.current && !optionsRef.current.contains(e.target as Node)) {
+        setOptionsOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOptionsOpen(false);
+    };
+    document.addEventListener("mousedown", onOutside);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onOutside);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [optionsOpen]);
+
+  const flashNotice = (msg: string) => {
+    setNoticeText(msg);
+    setOptionsOpen(false);
+    setTimeout(() => setNoticeText(null), 1800);
+  };
 
   const isAuthor = user?.id === post.author.id;
 
@@ -109,21 +134,24 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
   const handleCopyLink = () => {
     const url = `${window.location.origin}/p/${post.id}`;
     navigator.clipboard?.writeText(url);
-    setCopied(true);
-    setTimeout(() => {
-      setCopied(false);
-      setOptionsOpen(false);
-    }, 1000);
+    flashNotice(t.feed.linkCopied);
+  };
+
+  const handleCopyEmbed = () => {
+    const url = `${window.location.origin}/p/${post.id}`;
+    const code = `<iframe src="${url}" width="400" height="520" frameborder="0"></iframe>`;
+    navigator.clipboard?.writeText(code);
+    flashNotice(t.feed.embedCopied);
   };
 
   const aspectClass =
     post.aspectRatio === "4:5"
       ? "aspect-[3/4]"
       : post.aspectRatio === "16:9"
-      ? "aspect-video"
-      : post.aspectRatio === "9:16"
-      ? "aspect-[3/4]"
-      : "aspect-square";
+        ? "aspect-video"
+        : post.aspectRatio === "9:16"
+          ? "aspect-[3/4]"
+          : "aspect-square";
 
   const firstLiker = post.likedByPreview?.[0];
 
@@ -177,14 +205,120 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setOptionsOpen(true)}
-          className="p-1 hover:opacity-60"
-          aria-label={t.feed.more}
-        >
-          <EllipsisIcon size={24} />
-        </button>
+        <div ref={optionsRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setOptionsOpen((o) => !o)}
+            className="p-1 hover:opacity-60"
+            aria-label={t.feed.more}
+            aria-expanded={optionsOpen}
+          >
+            <EllipsisIcon size={24} />
+          </button>
+
+          {optionsOpen && (
+            <div
+              role="menu"
+              className="absolute right-0 top-[36px] z-40 w-[282px] rounded-[16px] bg-[var(--ig-menu-bg)] p-2 text-left"
+              style={{ boxShadow: "0 4px 20px rgba(0, 0, 0, 0.4)" }}
+            >
+              {isAuthor ? (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handleDeletePost}
+                  className="flex items-center w-full h-[50px] px-4 rounded-[8px] text-[15px] leading-[18px] font-semibold text-[var(--ig-destructive)] hover:bg-[var(--ig-hover-bg)] transition-colors"
+                >
+                  {t.feed.delete}
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => flashNotice(t.feed.reportedNotice)}
+                    className="flex items-center w-full h-[50px] px-4 rounded-[8px] text-[15px] leading-[18px] font-semibold text-[var(--ig-destructive)] hover:bg-[var(--ig-hover-bg)] transition-colors"
+                  >
+                    {t.feed.report}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      toggleFollow();
+                      setOptionsOpen(false);
+                    }}
+                    className={`flex items-center w-full h-[50px] px-4 rounded-[8px] text-[15px] leading-[18px] hover:bg-[var(--ig-hover-bg)] transition-colors ${isFollowing
+                        ? "font-semibold text-[var(--ig-destructive)]"
+                        : "text-[var(--ig-primary-text)]"
+                      }`}
+                  >
+                    {isFollowing ? t.feed.unfollowShort : t.feed.follow}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => flashNotice(t.feed.addToFavorites)}
+                    className="flex items-center w-full h-[50px] px-4 rounded-[8px] text-[15px] leading-[18px] text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-bg)] transition-colors"
+                  >
+                    {t.feed.addToFavorites}
+                  </button>
+                </>
+              )}
+
+              <Link
+                href={`/${encodeURIComponent(post.author.username)}`}
+                onClick={() => setOptionsOpen(false)}
+                role="menuitem"
+                className="flex items-center w-full h-[50px] px-4 rounded-[8px] text-[15px] leading-[18px] text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-bg)] transition-colors"
+              >
+                {t.feed.aboutAccount}
+              </Link>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOptionsOpen(false);
+                  openPostModal(post.id);
+                }}
+                className="flex items-center w-full h-[50px] px-4 rounded-[8px] text-[15px] leading-[18px] text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-bg)] transition-colors"
+              >
+                {t.feed.goToPost}
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOptionsOpen(false);
+                  if (!requireLogin()) openShareModal(post);
+                }}
+                className="flex items-center w-full h-[50px] px-4 rounded-[8px] text-[15px] leading-[18px] text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-bg)] transition-colors"
+              >
+                {t.feed.shareTo}
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleCopyLink}
+                className="flex items-center w-full h-[50px] px-4 rounded-[8px] text-[15px] leading-[18px] text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-bg)] transition-colors"
+              >
+                {t.feed.copyLink}
+              </button>
+
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleCopyEmbed}
+                className="flex items-center w-full h-[50px] px-4 rounded-[8px] text-[15px] leading-[18px] text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-bg)] transition-colors"
+              >
+                {t.feed.embed}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Media Frame: edge-to-edge 0px radius on mobile, rounded-6px on desktop, supports touch swipe + mouse drag + trackpad */}
@@ -198,7 +332,6 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
           altFallback={post.caption || post.author.username}
           onDoubleTap={handleDoubleTap}
           variant="feed"
-          showCounterBadge
         >
           {showBigHeart && (
             <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
@@ -221,11 +354,10 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
               key={m.id}
               type="button"
               onClick={() => setSlideIdx(idx)}
-              className={`w-1.5 h-1.5 rounded-full transition-colors ${
-                idx === slideIdx
+              className={`w-1.5 h-1.5 rounded-full transition-colors ${idx === slideIdx
                   ? "bg-[var(--ig-primary-button)]"
                   : "bg-[var(--ig-stroke)]"
-              }`}
+                }`}
             />
           ))}
         </div>
@@ -245,10 +377,10 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
             {!post.hideLikeCount &&
               !(user?.hideLikeAndShareCounts && user?.id !== post.author.id) &&
               likeCount > 0 && (
-              <span className="text-[15px] leading-[18px] font-semibold">
-                {formatCount(likeCount, locale)}
-              </span>
-            )}
+                <span className="text-[15px] leading-[18px] font-semibold">
+                  {formatCount(likeCount, locale)}
+                </span>
+              )}
           </button>
 
           {!post.disableComments && (
@@ -291,41 +423,41 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
         !(user?.hideLikeAndShareCounts && user?.id !== post.author.id) &&
         likeCount > 0 &&
         firstLiker && (
-        <div className="flex items-center gap-2 text-[15px] leading-[18px] mb-1.5 px-3 text-[var(--ig-primary-text)]">
-          {post.likedByAvatars && post.likedByAvatars.length > 0 && (
-            <span className="flex items-center -space-x-1.5 shrink-0">
-              {post.likedByAvatars.slice(0, 2).map((av, idx) => (
-                <img
-                  key={idx}
-                  src={av}
-                  alt=""
-                  className="w-[18px] h-[18px] rounded-full object-cover ring-2 ring-[var(--ig-primary-bg)]"
-                />
-              ))}
-            </span>
-          )}
-          <div className="min-w-0 truncate">
-            <Link
-              href={`/${encodeURIComponent(firstLiker)}`}
-              className="font-semibold hover:opacity-75"
-            >
-              {firstLiker}
-            </Link>{" "}
-            {likeCount > 1
-              ? fmt(t.feed.likedByMany, { count: formatCount(likeCount - 1, locale) })
-              : t.feed.likedByOne}
+          <div className="flex items-center gap-2 text-[15px] leading-[18px] mb-1.5 px-3 text-[var(--ig-primary-text)]">
+            {post.likedByAvatars && post.likedByAvatars.length > 0 && (
+              <span className="flex items-center -space-x-1.5 shrink-0">
+                {post.likedByAvatars.slice(0, 2).map((av, idx) => (
+                  <img
+                    key={idx}
+                    src={av}
+                    alt=""
+                    className="w-[18px] h-[18px] rounded-full object-cover ring-2 ring-[var(--ig-primary-bg)]"
+                  />
+                ))}
+              </span>
+            )}
+            <div className="min-w-0 truncate">
+              <Link
+                href={`/${encodeURIComponent(firstLiker)}`}
+                className="font-semibold hover:opacity-75"
+              >
+                {firstLiker}
+              </Link>{" "}
+              {likeCount > 1
+                ? fmt(t.feed.likedByMany, { count: formatCount(likeCount - 1, locale) })
+                : t.feed.likedByOne}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* Caption */}
       {post.caption && (
         <div className="text-[15px] leading-[20px] px-3 break-words">
           <Link
             href={`/${encodeURIComponent(post.author.username)}`}
-            className="font-semibold hover:opacity-70 mr-1.5"
+            className="font-semibold hover:opacity-70 inline-flex items-center gap-1 mr-1.5 align-baseline"
           >
-            {post.author.username}
+            <span>{post.author.username}</span>
+            {post.author.isVerified && <VerifiedBadgeIcon size={13} className="shrink-0" />}
           </Link>
           {post.caption.length > 115 && !captionExpanded ? (
             <>
@@ -345,61 +477,9 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
         </div>
       )}
 
-      {/* Options Modal */}
-      {optionsOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-center justify-center p-4"
-          onClick={() => setOptionsOpen(false)}
-        >
-          <div
-            className="w-full max-w-[400px] rounded-2xl bg-[var(--ig-menu-bg)] overflow-hidden text-center text-[14px]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {isAuthor ? (
-              <button
-                type="button"
-                onClick={handleDeletePost}
-                className="w-full py-3.5 font-bold text-[var(--ig-destructive)] border-b border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-bg)]"
-              >
-                {t.feed.delete}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  toggleFollow();
-                  setOptionsOpen(false);
-                }}
-                className="w-full py-3.5 font-bold text-[var(--ig-destructive)] border-b border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-bg)]"
-              >
-                {isFollowing ? t.feed.unfollow : t.feed.follow}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setOptionsOpen(false);
-                openPostModal(post.id);
-              }}
-              className="w-full py-3.5 border-b border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-bg)]"
-            >
-              {t.feed.viewDetails}
-            </button>
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              className="w-full py-3.5 border-b border-[var(--ig-elevated-separator)] hover:bg-[var(--ig-hover-bg)]"
-            >
-              {copied ? t.feed.linkCopied : t.feed.copyLink}
-            </button>
-            <button
-              type="button"
-              onClick={() => setOptionsOpen(false)}
-              className="w-full py-3.5 hover:bg-[var(--ig-hover-bg)]"
-            >
-              {t.feed.cancel}
-            </button>
-          </div>
+      {noticeText && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-[10px] bg-[var(--ig-menu-bg)] text-[var(--ig-primary-text)] text-[14px] font-medium shadow-lg border border-[var(--ig-subtle-border)]">
+          {noticeText}
         </div>
       )}
     </article>

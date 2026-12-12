@@ -11,13 +11,15 @@ import { NewMessageModal } from "@/components/direct/NewMessageModal";
 import {
   NewMessageIcon,
   DirectEmptyPlaneIcon,
-  HeartIcon,
   ImageUploadIcon,
   EmojiIcon,
   SearchIcon,
   ChevronDownIcon,
   VerifiedBadgeIcon,
   BackArrowIcon,
+  EllipsisIcon,
+  MicIcon,
+  StickerIcon,
 } from "@/components/icons/InstagramIcons";
 import {
   SettingsHideStoryIcon,
@@ -252,7 +254,11 @@ function InboxContent() {
     }
   };
 
-  const handleReplyPeerNote = async (peerUserId: string, replyText: string) => {
+  const handleReplyPeerNote = async (
+    peerUserId: string,
+    replyText: string,
+    noteText?: string
+  ) => {
     const res = await fetch("/api/conversations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -260,10 +266,11 @@ function InboxContent() {
     });
     if (!res.ok) return;
     const { conversationId } = await res.json();
+    const content = noteText ? `「${noteText}」\n${replyText}` : replyText;
     await fetch(`/api/conversations/${conversationId}/messages`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: replyText, messageType: "TEXT" }),
+      body: JSON.stringify({ content, messageType: "TEXT" }),
     });
     setFolderView("inbox");
     await loadConversations();
@@ -320,53 +327,59 @@ function InboxContent() {
     const displayName = getConversationTitle(conv);
 
     return (
-      <button
-        key={conv.id}
-        type="button"
-        onClick={() => setActiveConvId(conv.id)}
-        className={`w-full h-[72px] flex items-center justify-between gap-3 px-4 md:px-6 text-left transition-colors ${
-          isActive ? "bg-[var(--ig-secondary-bg)]" : "hover:bg-[var(--ig-hover-bg)]"
-        }`}
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          {conv.isGroup && conv.otherUsers.length > 1 ? (
-            <div className="relative w-14 h-14 shrink-0">
-              <div className="absolute top-0 left-0">
-                <UserAvatar src={conv.otherUsers[0].avatarUrl} alt={conv.otherUsers[0].username} size={40} />
+      <div key={conv.id} className="px-2">
+        <button
+          type="button"
+          onClick={() => setActiveConvId(conv.id)}
+          className={`group w-full h-[72px] flex items-center justify-between gap-3 px-4 rounded-[12px] text-left transition-colors ${
+            isActive ? "bg-[var(--ig-secondary-bg)]" : "hover:bg-[var(--ig-hover-bg)]"
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            {conv.isGroup && conv.otherUsers.length > 1 ? (
+              <div className="relative w-14 h-14 shrink-0">
+                <div className="absolute top-0 left-0">
+                  <UserAvatar src={conv.otherUsers[0].avatarUrl} alt={conv.otherUsers[0].username} size={40} />
+                </div>
+                <div className="absolute bottom-0 right-0 rounded-full ring-2 ring-[var(--ig-primary-bg)]">
+                  <UserAvatar src={conv.otherUsers[1].avatarUrl} alt={conv.otherUsers[1].username} size={40} />
+                </div>
               </div>
-              <div className="absolute bottom-0 right-0 rounded-full ring-2 ring-[var(--ig-primary-bg)]">
-                <UserAvatar src={conv.otherUsers[1].avatarUrl} alt={conv.otherUsers[1].username} size={40} />
-              </div>
-            </div>
-          ) : (
-            <UserAvatar src={peer.avatarUrl} alt={peer.username} size={56} />
-          )}
+            ) : (
+              <UserAvatar src={peer.avatarUrl} alt={peer.username} size={56} />
+            )}
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-1 text-[15px] leading-[20px] font-medium truncate">
-              <span className={`truncate ${conv.unreadCount > 0 ? "font-bold" : ""}`}>
-                {displayName}
-              </span>
-              {!conv.isGroup && peer.isVerified && <VerifiedBadgeIcon size={13} className="shrink-0" />}
-            </div>
-            <div
-              className={`flex items-center gap-1 text-[13px] mt-0.5 min-w-0 ${
-                conv.unreadCount > 0
-                  ? "font-semibold text-[var(--ig-primary-text)]"
-                  : "text-[var(--ig-secondary-text)]"
-              }`}
-            >
-              <span className="truncate">{preview}</span>
-              <span className="shrink-0">
-                · {formatRelativeTime(conv.updatedAt, locale)}
-              </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1 text-[15px] leading-[20px] font-medium truncate">
+                <span className={`truncate ${conv.unreadCount > 0 ? "font-bold" : ""}`}>
+                  {displayName}
+                </span>
+                {!conv.isGroup && peer.isVerified && <VerifiedBadgeIcon size={13} className="shrink-0" />}
+              </div>
+              <div
+                className={`flex items-center gap-1 text-[13px] mt-0.5 min-w-0 ${
+                  conv.unreadCount > 0
+                    ? "font-semibold text-[var(--ig-primary-text)]"
+                    : "text-[var(--ig-secondary-text)]"
+                }`}
+              >
+                <span className="truncate">{preview}</span>
+                <span className="shrink-0">
+                  · {formatRelativeTime(conv.updatedAt, locale)}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
-        {conv.unreadCount > 0 && (
-          <span className="w-2.5 h-2.5 rounded-full bg-[var(--ig-primary-button)] shrink-0" />
-        )}
-      </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="opacity-0 group-hover:opacity-100 text-[var(--ig-secondary-text)] transition-opacity">
+              <EllipsisIcon size={18} />
+            </span>
+            {conv.unreadCount > 0 && (
+              <span className="w-2.5 h-2.5 rounded-full bg-[var(--ig-primary-button)] shrink-0" />
+            )}
+          </div>
+        </button>
+      </div>
     );
   };
 
@@ -726,7 +739,7 @@ function InboxContent() {
                     </div>
                     {!activeConv.isGroup && (
                       <div className="text-xs text-[var(--ig-secondary-text)] truncate">
-                        @{activePeer.username}
+                        {activePeer.username}
                       </div>
                     )}
                   </div>
@@ -996,7 +1009,7 @@ function InboxContent() {
                       {t.direct.send}
                     </button>
                   ) : (
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3.5">
                       <input
                         ref={imageInputRef}
                         type="file"
@@ -1004,6 +1017,15 @@ function InboxContent() {
                         onChange={handleImageUpload}
                         className="hidden"
                       />
+                      <button
+                        type="button"
+                        onClick={() => sendMessage({ messageType: "HEART" })}
+                        className="hover:opacity-60"
+                        title="Voice clip"
+                        aria-label="Voice clip"
+                      >
+                        <MicIcon size={22} />
+                      </button>
                       <button
                         type="button"
                         onClick={() => imageInputRef.current?.click()}
@@ -1015,12 +1037,12 @@ function InboxContent() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => sendMessage({ messageType: "HEART" })}
+                        onClick={() => setEmojiOpen((o) => !o)}
                         className="hover:opacity-60"
-                        title={t.direct.sendHeart}
-                        aria-label={t.direct.sendHeart}
+                        title="Sticker"
+                        aria-label="Sticker"
                       >
-                        <HeartIcon size={22} />
+                        <StickerIcon size={22} />
                       </button>
                     </div>
                   )}

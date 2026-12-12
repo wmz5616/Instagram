@@ -126,8 +126,7 @@ function ExploreContent() {
 
   return (
     <div className="w-full max-w-[1440px] mx-auto px-0 md:px-6 pt-3 md:pt-6 pb-8 md:pb-20">
-      {/* Centered 789x40 (44px mobile) Pill Search Bar */}
-      <div className="w-full max-w-[789px] mx-auto px-4 md:px-0 mb-3 md:mb-6 flex items-center gap-3">
+      <div className="w-full max-w-[591px] mx-auto px-4 md:px-0 mb-3 md:mb-6 flex items-center gap-3">
         {searchFocused && (
           <button
             type="button"
@@ -153,7 +152,7 @@ function ExploreContent() {
             onFocus={() => setSearchFocused(true)}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t.explore.searchPlaceholder}
-            className="w-full h-[44px] md:h-[40px] pl-11 pr-10 rounded-[25px] bg-[var(--ig-secondary-bg)] text-[15px] text-[var(--ig-primary-text)] placeholder:text-[var(--ig-secondary-text)] outline-none"
+            className="w-full h-[36px] md:h-[40px] pl-11 pr-10 rounded-[25px] bg-[var(--ig-secondary-bg)] text-[16px] md:text-[17px] text-[var(--ig-primary-text)] placeholder:text-[var(--ig-secondary-text)] outline-none"
           />
           {(query || searchFocused) && (
             <button
@@ -171,7 +170,7 @@ function ExploreContent() {
       </div>
 
       {searchFocused ? (
-        <div className="w-full max-w-[789px] mx-auto px-4 md:px-0 min-h-[68vh] flex flex-col justify-between">
+        <div className="w-full max-w-[591px] mx-auto px-4 md:px-0 min-h-[68vh] flex flex-col justify-between">
           <div>
             {!query.trim() ? (
               <div>
@@ -346,7 +345,7 @@ function ExploreContent() {
           </footer>
         </div>
       ) : (
-        <div className="w-full max-w-[1410px] mx-auto">
+        <div className="w-full max-w-[1060px] mx-auto">
           {activeTag && (
             <div className="flex items-center justify-between mb-4 px-1">
               <div>
@@ -367,8 +366,8 @@ function ExploreContent() {
           )}
 
           {loading ? (
-            <div className="grid grid-cols-3 lg:grid-cols-5 gap-[1px] rounded-[6px] overflow-hidden">
-              {Array.from({ length: 15 }).map((_, i) => (
+            <div className="grid grid-cols-3 lg:grid-cols-4 gap-[2px] rounded-t-[12px] overflow-hidden">
+              {Array.from({ length: 12 }).map((_, i) => (
                 <div key={i} className="aspect-[3/4] ig-skeleton" />
               ))}
             </div>
@@ -378,26 +377,17 @@ function ExploreContent() {
             </div>
           ) : (
             <>
-              {/* Mobile Official 3-Column Mosaic Grid (alternating 1:1 squares + 1:2 tall tiles, 1px gap, edge-to-edge) */}
-              <div className="grid lg:hidden grid-cols-3 grid-flow-dense gap-[1px]">
-                {posts.map((post, idx) => {
+              <div className="grid lg:hidden grid-cols-3 gap-[1.5px]">
+                {posts.map((post) => {
                   const media = post.media[0];
                   const thumb = media?.thumbnailUrl || media?.mediaUrl;
-                  const block = Math.floor(idx / 5);
-                  const pos = idx % 5;
-                  // Even blocks: tall tile at pos 2 (right col); Odd blocks: tall tile at pos 0 (left col)
-                  const isTall =
-                    (block % 2 === 0 && pos === 2) ||
-                    (block % 2 === 1 && pos === 0);
 
                   return (
                     <button
                       key={post.id}
                       type="button"
                       onClick={() => openPostModal(post.id)}
-                      className={`group relative overflow-hidden bg-[var(--ig-secondary-bg)] block w-full ${
-                        isTall ? "row-span-2 h-full min-h-[258px]" : "aspect-square"
-                      }`}
+                      className="group relative aspect-[3/4] overflow-hidden bg-[var(--ig-secondary-bg)] block w-full"
                     >
                       {media?.mediaType === "VIDEO" && !media.thumbnailUrl ? (
                         <video
@@ -428,8 +418,7 @@ function ExploreContent() {
                 })}
               </div>
 
-              {/* Desktop Official 5-Column 3:4 Portrait Grid */}
-              <div className="hidden lg:grid lg:grid-cols-5 gap-[1px] rounded-[6px] overflow-hidden">
+              <div className="hidden lg:grid lg:grid-cols-4 gap-[2px] rounded-t-[12px] overflow-hidden">
                 {posts.map((post) => {
                   const media = post.media[0];
                   const thumb = media?.thumbnailUrl || media?.mediaUrl;
@@ -492,8 +481,8 @@ export default function ExplorePage() {
   return (
     <Suspense
       fallback={
-        <div className="w-full max-w-[1410px] mx-auto px-6 py-6 grid grid-cols-3 lg:grid-cols-5 gap-[2px]">
-          {Array.from({ length: 10 }).map((_, i) => (
+        <div className="w-full max-w-[1060px] mx-auto px-6 py-6 grid grid-cols-3 lg:grid-cols-4 gap-[2px] rounded-t-[12px] overflow-hidden">
+          {Array.from({ length: 8 }).map((_, i) => (
             <div key={i} className="aspect-[3/4] ig-skeleton" />
           ))}
         </div>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useApp } from "@/context/AppContext";
 import { fmt } from "@/i18n";
 import { UserAvatar } from "@/components/common/UserAvatar";
+import { AccountSwitcherModal } from "@/components/common/AccountSwitcherModal";
 import { VerifiedBadgeIcon } from "@/components/icons/InstagramIcons";
 import type { UserSummary } from "@/types/instagram";
 
@@ -14,11 +15,10 @@ interface SuggestionUser extends UserSummary {
 }
 
 export function RightSidebar() {
-  const { user, feedVersion, switchAccount, t } = useApp();
+  const { user, feedVersion, t } = useApp();
   const [suggestions, setSuggestions] = useState<SuggestionUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [switchModalOpen, setSwitchModalOpen] = useState(false);
-  const [accounts, setAccounts] = useState<UserSummary[]>([]);
 
   useEffect(() => {
     setLoading(true);
@@ -40,13 +40,8 @@ export function RightSidebar() {
     });
   };
 
-  const openSwitchModal = async () => {
+  const openSwitchModal = () => {
     setSwitchModalOpen(true);
-    const res = await fetch("/api/auth/switch");
-    if (res.ok) {
-      const data = await res.json();
-      setAccounts(data.accounts || []);
-    }
   };
 
   const getSuggestionSubtitle = (s: SuggestionUser): string => {
@@ -183,62 +178,16 @@ export function RightSidebar() {
           <Link href="/language/preferences" className="hover:underline">
             {t.more.language}
           </Link>
-          <span>·</span>
-          <Link href="/accounts/meta_verified" className="hover:underline">
-            Meta Verified
-          </Link>
         </div>
         <div className="uppercase tracking-wide text-[11px]">
           © 2026 INSTAGRAM FROM META
         </div>
       </footer>
 
-      {switchModalOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-center justify-center p-4"
-          onClick={() => setSwitchModalOpen(false)}
-        >
-          <div
-            className="w-full max-w-[380px] rounded-2xl bg-[var(--ig-menu-bg)] overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="py-3.5 text-center font-semibold border-b border-[var(--ig-elevated-separator)]">
-              {t.more.switchAccounts}
-            </div>
-            <div className="max-h-[340px] overflow-y-auto py-1">
-              {accounts.map((acc) => (
-                <button
-                  key={acc.id}
-                  type="button"
-                  onClick={async () => {
-                    await switchAccount(acc.username);
-                    setSwitchModalOpen(false);
-                  }}
-                  className="flex items-center justify-between w-full px-5 py-3 hover:bg-[var(--ig-hover-bg)] text-left"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <UserAvatar src={acc.avatarUrl} alt={acc.username} size={40} />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1 font-semibold text-sm truncate">
-                        <span>{acc.username}</span>
-                        {acc.isVerified && <VerifiedBadgeIcon size={12} />}
-                      </div>
-                      <div className="text-xs text-[var(--ig-secondary-text)] truncate">
-                        {acc.fullName}
-                      </div>
-                    </div>
-                  </div>
-                  {user?.id === acc.id && (
-                    <span className="text-xs font-semibold text-[var(--ig-link-text)]">
-                      {t.more.active}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      <AccountSwitcherModal
+        open={switchModalOpen}
+        onClose={() => setSwitchModalOpen(false)}
+      />
     </aside>
   );
 }

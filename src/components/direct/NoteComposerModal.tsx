@@ -1,14 +1,20 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useApp } from "@/context/AppContext";
 import { UserAvatar } from "@/components/common/UserAvatar";
-import { CloseIcon, ChevronDownIcon } from "@/components/icons/InstagramIcons";
+import {
+  CloseIcon,
+  ChevronDownIcon,
+  VerifiedBadgeIcon,
+} from "@/components/icons/InstagramIcons";
 import {
   SettingsCloseFriendsIcon,
   SettingsEditProfileIcon,
   SettingsCheckIcon,
 } from "@/components/icons/SettingsIcons";
+import { formatRelativeTime } from "@/lib/format";
 import type { UserNoteDTO } from "@/types/instagram";
 
 const NOTE_EMOJIS = ["✨", "🎵", "☕", "❤️", "🎀", "🔥", "🌙", "💕", "🎧", "🌸"];
@@ -19,7 +25,7 @@ interface NoteComposerModalProps {
   viewingPeerNote: UserNoteDTO | null;
   onClose: () => void;
   onNoteUpdated: (note: UserNoteDTO | null) => void;
-  onReplyToPeerNote?: (peerUserId: string, replyText: string) => Promise<void>;
+  onReplyToPeerNote?: (peerUserId: string, replyText: string, noteText?: string) => Promise<void>;
 }
 
 export function NoteComposerModal({
@@ -30,7 +36,7 @@ export function NoteComposerModal({
   onNoteUpdated,
   onReplyToPeerNote,
 }: NoteComposerModalProps) {
-  const { user, t } = useApp();
+  const { user, t, locale } = useApp();
   const [mode, setMode] = useState<"compose" | "actions">("compose");
   const [text, setText] = useState("");
   const [audience, setAudience] = useState<"mutual_followers" | "close_friends">("mutual_followers");
@@ -56,6 +62,15 @@ export function NoteComposerModal({
       setAudience("mutual_followers");
     }
   }, [open, existingNote, viewingPeerNote]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   if (!open || !user) return null;
 
@@ -98,7 +113,7 @@ export function NoteComposerModal({
     if (!viewingPeerNote || !replyText.trim() || !onReplyToPeerNote || replySending) return;
     setReplySending(true);
     try {
-      await onReplyToPeerNote(viewingPeerNote.user.id, replyText.trim());
+      await onReplyToPeerNote(viewingPeerNote.user.id, replyText.trim(), viewingPeerNote.text);
       setReplyText("");
       onClose();
     } finally {
@@ -106,8 +121,8 @@ export function NoteComposerModal({
     }
   };
 
-  // Mode C: Viewing another user's active note & replying to it
   if (viewingPeerNote) {
+    const isCloseFriendNote = viewingPeerNote.audience === "close_friends";
     return (
       <div
         className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-end md:items-center justify-center p-0 md:p-4"
@@ -120,23 +135,42 @@ export function NoteComposerModal({
         >
           <div className="w-full flex items-center justify-between">
             <span className="w-6" />
-            <span className="text-[15px] font-semibold">@{viewingPeerNote.user.username}</span>
-            <button type="button" onClick={onClose} className="p-1 hover:opacity-70">
+            <div className="flex flex-col items-center min-w-0">
+              <Link
+                href={`/${encodeURIComponent(viewingPeerNote.user.username)}`}
+                onClick={onClose}
+                className="flex items-center gap-1 text-[15px] font-semibold hover:opacity-75 truncate"
+              >
+                <span className="truncate">{viewingPeerNote.user.username}</span>
+                {viewingPeerNote.user.isVerified && <VerifiedBadgeIcon size={13} className="shrink-0" />}
+              </Link>
+              <span className="text-[12px] text-[var(--ig-secondary-text)]">
+                {formatRelativeTime(viewingPeerNote.createdAt, locale)}
+                {isCloseFriendNote ? ` · ${t.settings.menu.closeFriends}` : ""}
+              </span>
+            </div>
+            <button type="button" onClick={onClose} aria-label={t.feed.cancel} className="p-1 hover:opacity-70">
               <CloseIcon size={18} />
             </button>
           </div>
 
-          <div className="relative pt-11 flex flex-col items-center">
+          <div className="relative pt-12 flex flex-col items-center">
             <div className="absolute top-0 left-1/2 -translate-x-1/2 min-w-[90px] max-w-[240px] px-4 py-2.5 rounded-[18px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] shadow-md text-[14px] leading-[19px] text-center break-words">
               {viewingPeerNote.text}
               <span className="absolute -bottom-1.5 left-5 w-3 h-3 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
               <span className="absolute -bottom-3 left-7 w-1.5 h-1.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
             </div>
-            <UserAvatar
-              src={viewingPeerNote.user.avatarUrl}
-              alt={viewingPeerNote.user.username}
-              size={88}
-            />
+            <div
+              className={`rounded-full p-[3px] ${
+                isCloseFriendNote ? "ring-2 ring-emerald-500" : ""
+              }`}
+            >
+              <UserAvatar
+                src={viewingPeerNote.user.avatarUrl}
+                alt={viewingPeerNote.user.username}
+                size={88}
+              />
+            </div>
           </div>
 
           {onReplyToPeerNote && (
@@ -162,7 +196,6 @@ export function NoteComposerModal({
     );
   }
 
-  // Mode B: Action sheet when user already has an active note
   if (mode === "actions" && existingNote) {
     return (
       <div
@@ -175,21 +208,29 @@ export function NoteComposerModal({
           onClick={(e) => e.stopPropagation()}
         >
           <div className="p-6 flex flex-col items-center space-y-4">
-            <div className="relative pt-11 flex flex-col items-center">
+            <div className="relative pt-12 flex flex-col items-center">
               <div className="absolute top-0 left-1/2 -translate-x-1/2 min-w-[90px] max-w-[230px] px-4 py-2.5 rounded-[18px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] shadow-md text-[14px] leading-[19px] text-center break-words">
                 {existingNote.text}
                 <span className="absolute -bottom-1.5 left-5 w-3 h-3 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
                 <span className="absolute -bottom-3 left-7 w-1.5 h-1.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
               </div>
-              <UserAvatar src={user.avatarUrl} alt={user.username} size={88} />
+              <div
+                className={`rounded-full p-[3px] ${
+                  existingNote.audience === "close_friends" ? "ring-2 ring-emerald-500" : ""
+                }`}
+              >
+                <UserAvatar src={user.avatarUrl} alt={user.username} size={88} />
+              </div>
             </div>
-            <div className="text-[12px] text-[var(--ig-secondary-text)]">
+            <div className="text-[12px] text-[var(--ig-secondary-text)] text-center">
               {t.direct.sharedWith}{" "}
               <span className="font-semibold text-[var(--ig-primary-text)]">
                 {existingNote.audience === "close_friends"
                   ? t.settings.menu.closeFriends
                   : t.direct.mutualFollowers}
               </span>
+              {" · "}
+              <span>{formatRelativeTime(existingNote.createdAt, locale)}</span>
             </div>
           </div>
 
@@ -225,7 +266,6 @@ export function NoteComposerModal({
     );
   }
 
-  // Mode A: Official 2026 New Note (`新便签`) Composer
   return (
     <div
       className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-center justify-center p-0 md:p-4"
@@ -236,7 +276,6 @@ export function NoteComposerModal({
         style={{ boxShadow: "var(--ig-shadow)" }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Official 44px Header: X | 新便签 | 分享 */}
         <div className="h-[46px] px-4 border-b border-[var(--ig-separator)] flex items-center justify-between shrink-0">
           <button
             type="button"
@@ -263,30 +302,27 @@ export function NoteComposerModal({
           </button>
         </div>
 
-        {/* Center Stage: Floating Thought Bubble Input over Large Avatar + Audience Selector */}
         <div className="flex-1 flex flex-col items-center justify-center px-6 pb-12">
-          <div className="relative pt-14 flex flex-col items-center">
-            {/* Official Floating Thought Bubble Input */}
+          <div className="relative pt-16 flex flex-col items-center">
             <div
-              className="absolute top-0 left-1/2 -translate-x-1/2 w-max min-w-[120px] max-w-[260px] rounded-[20px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] px-4 py-3 z-10"
+              className="absolute top-0 left-1/2 -translate-x-1/2 w-[236px] rounded-[20px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] px-4 py-2.5 z-10"
               style={{ boxShadow: "0 4px 16px rgba(12, 16, 20, 0.12)" }}
             >
-              <input
-                type="text"
+              <textarea
                 autoFocus
+                rows={2}
                 maxLength={60}
-                size={Math.max(7, Math.min(24, text.length * 2 || 7))}
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => setText(e.target.value.replace(/\r?\n/g, " "))}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && text.trim()) {
+                  if (e.key === "Enter" && !e.shiftKey && text.trim()) {
                     e.preventDefault();
                     handleShareNote();
                   }
                 }}
                 placeholder={t.direct.notePlaceholder}
                 aria-label={t.direct.newNote}
-                className="w-full max-w-[228px] bg-transparent text-center text-[15px] leading-[20px] text-[var(--ig-primary-text)] placeholder:text-[var(--ig-secondary-text)] outline-none"
+                className="w-full bg-transparent text-center text-[15px] leading-[20px] text-[var(--ig-primary-text)] placeholder:text-[var(--ig-secondary-text)] outline-none resize-none overflow-hidden"
               />
               <span className="absolute -bottom-1.5 left-6 w-3 h-3 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
               <span className="absolute -bottom-3 left-8 w-1.5 h-1.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
@@ -301,7 +337,6 @@ export function NoteComposerModal({
             </div>
           </div>
 
-          {/* Character counter + quick emojis */}
           <div className="mt-4 text-[12px] text-[var(--ig-secondary-text)]">
             {text.length}/60
           </div>
@@ -318,7 +353,6 @@ export function NoteComposerModal({
             ))}
           </div>
 
-          {/* Official Audience Picker Row: icon + 分享对象：你回关的粉丝 v */}
           <div className="relative mt-10">
             <button
               type="button"

@@ -5,17 +5,12 @@ import Link from "next/link";
 import { useApp } from "@/context/AppContext";
 import { fmt } from "@/i18n";
 import { UserAvatar } from "@/components/common/UserAvatar";
-import { CloseIcon } from "@/components/icons/InstagramIcons";
+import { CloseIcon, VerifiedBadgeIcon } from "@/components/icons/InstagramIcons";
 import { formatRelativeTime } from "@/lib/format";
 import type { NotificationDTO } from "@/types/instagram";
 
-type NotifFilter = "all" | "likes" | "comments" | "follows";
+type NotifFilter = "all" | "following" | "comments" | "follows" | "tags" | "verified";
 
-/**
- * Official 2026 Notifications Drawer:
- * - left: 0, width: 460px, height: 100vh, bg #0C1014, border-right 1px #262626, border-radius 0, no drop shadow
- * - Top-right X close button, 25px bold title, horizontal interactive filter pills
- */
 export function NotificationsDrawer() {
   const {
     activeDrawer,
@@ -32,20 +27,29 @@ export function NotificationsDrawer() {
   const [loading, setLoading] = useState(false);
 
   const isOpen = activeDrawer === "notifications";
+  const currentUserId = user?.id ?? null;
 
   useEffect(() => {
-    if (!isOpen || !user) return;
+    if (!isOpen || !currentUserId) return;
+    let cancelled = false;
     setFilter("all");
     setLoading(true);
     fetch("/api/notifications", { cache: "no-store" })
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : { notifications: [] }))
       .then((data) => {
+        if (cancelled) return;
         setNotifications(data.notifications || []);
         setUnreadNotifications(0);
-        fetch("/api/notifications", { method: "POST" }).catch(() => {});
+        fetch("/api/notifications", { method: "POST" }).catch(() => { });
       })
-      .finally(() => setLoading(false));
-  }, [isOpen, user, setUnreadNotifications]);
+      .catch(() => { })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, currentUserId, setUnreadNotifications]);
 
   const getNotifText = (n: NotificationDTO): string => {
     switch (n.type) {
@@ -82,14 +86,20 @@ export function NotificationsDrawer() {
   if (!isOpen) return null;
 
   const filtered = notifications.filter((n) => {
-    if (filter === "likes") {
-      return n.type === "LIKE" || n.type === "COMMENT_LIKE" || n.type === "STORY_LIKE";
+    if (filter === "following") {
+      return Boolean(n.actor.isFollowing);
     }
     if (filter === "comments") {
-      return n.type === "COMMENT" || n.type === "REPLY" || n.type === "MENTION";
+      return n.type === "COMMENT" || n.type === "REPLY";
     }
     if (filter === "follows") {
       return n.type === "FOLLOW";
+    }
+    if (filter === "tags") {
+      return n.type === "MENTION";
+    }
+    if (filter === "verified") {
+      return Boolean(n.actor.isVerified);
     }
     return true;
   });
@@ -104,22 +114,24 @@ export function NotificationsDrawer() {
 
   const filterPills: { key: NotifFilter; label: string }[] = [
     { key: "all", label: t.notifications.filterAll },
+    { key: "following", label: t.notifications.filterFollowing },
     { key: "comments", label: t.notifications.filterComments },
     { key: "follows", label: t.notifications.filterFollows },
-    { key: "likes", label: t.notifications.filterLikes },
+    { key: "tags", label: t.notifications.filterTags },
+    { key: "verified", label: t.notifications.filterVerified },
   ];
 
   const renderItem = (n: NotificationDTO) => (
     <div
       key={n.id}
-      className={`flex items-center justify-between gap-3 px-10 py-2.5 hover:bg-[var(--ig-hover-bg)] ${
-        !n.isRead ? "bg-[var(--ig-primary-button)]/5" : ""
-      }`}
+      className={`flex items-center justify-between gap-3 px-6 py-2.5 hover:bg-[var(--ig-hover-bg)] ${!n.isRead ? "bg-[var(--ig-primary-button)]/5" : ""
+        }`}
     >
       <div className="flex items-center gap-3 min-w-0 flex-1">
         <Link
           href={`/${encodeURIComponent(n.actor.username)}`}
           onClick={() => setActiveDrawer(null)}
+          className="shrink-0"
         >
           <UserAvatar src={n.actor.avatarUrl} alt={n.actor.username} size={44} />
         </Link>
@@ -127,9 +139,10 @@ export function NotificationsDrawer() {
           <Link
             href={`/${encodeURIComponent(n.actor.username)}`}
             onClick={() => setActiveDrawer(null)}
-            className="font-semibold hover:opacity-70 mr-1"
+            className="font-semibold hover:opacity-70 inline-flex items-center gap-1 mr-1 align-baseline"
           >
-            {n.actor.username}
+            <span>{n.actor.username}</span>
+            {n.actor.isVerified && <VerifiedBadgeIcon size={12} />}
           </Link>
           <span>{getNotifText(n)}</span>
           <span className="text-[var(--ig-secondary-text)] ml-1.5">
@@ -142,11 +155,10 @@ export function NotificationsDrawer() {
         <button
           type="button"
           onClick={() => toggleFollow(n.actor.username)}
-          className={`h-[32px] px-4 rounded-[8px] text-[14px] font-semibold shrink-0 transition-colors ${
-            n.actor.isFollowing
+          className={`h-[32px] px-4 rounded-[8px] text-[14px] font-semibold shrink-0 transition-colors ${n.actor.isFollowing
               ? "bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] text-[var(--ig-primary-text)]"
               : "bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] text-white"
-          }`}
+            }`}
         >
           {n.actor.isFollowing ? t.feed.following : t.feed.follow}
         </button>
@@ -176,7 +188,6 @@ export function NotificationsDrawer() {
         onClick={() => setActiveDrawer(null)}
       />
       <div className="fixed top-0 bottom-0 left-0 w-full max-w-[460px] z-50 bg-[var(--ig-primary-bg)] border-r border-[var(--ig-separator)] flex flex-col">
-        {/* Top-right X Close Button */}
         <button
           type="button"
           onClick={() => setActiveDrawer(null)}
@@ -186,16 +197,14 @@ export function NotificationsDrawer() {
           <CloseIcon size={18} />
         </button>
 
-        {/* Title */}
-        <div className="px-10 pt-9 pb-4">
+        <div className="px-6 pt-8 pb-4">
           <h2 className="text-[25px] leading-[30px] font-bold tracking-tight">
             {t.notifications.title}
           </h2>
         </div>
 
-        {/* Interactive Filter Pills */}
         {user && (
-          <div className="px-10 pb-4 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
+          <div className="px-6 pb-4 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
             {filterPills.map((pill) => {
               const active = filter === pill.key;
               return (
@@ -203,11 +212,10 @@ export function NotificationsDrawer() {
                   key={pill.key}
                   type="button"
                   onClick={() => setFilter(pill.key)}
-                  className={`h-[33px] px-4 rounded-[20px] text-[14px] font-medium shrink-0 transition-colors ${
-                    active
+                  className={`h-[34px] px-4 rounded-[20px] text-[15px] leading-[18px] font-medium shrink-0 transition-colors ${active
                       ? "bg-[var(--ig-secondary-bg)] text-[var(--ig-primary-text)] border border-transparent"
                       : "bg-transparent text-[var(--ig-primary-text)] border border-[var(--ig-stroke)] hover:bg-[var(--ig-hover-bg)]"
-                  }`}
+                    }`}
                 >
                   {pill.label}
                 </button>
@@ -216,10 +224,9 @@ export function NotificationsDrawer() {
           </div>
         )}
 
-        {/* List */}
         <div className="flex-1 overflow-y-auto pb-8">
           {!user ? (
-            <div className="flex flex-col items-center justify-center h-[280px] gap-3 px-10 text-center">
+            <div className="flex flex-col items-center justify-center h-[280px] gap-3 px-6 text-center">
               <p className="text-sm text-[var(--ig-secondary-text)]">
                 {t.notifications.loginPrompt}
               </p>
@@ -232,16 +239,16 @@ export function NotificationsDrawer() {
               </Link>
             </div>
           ) : loading ? (
-            <div className="px-10 space-y-4 py-3">
+            <div className="px-6 space-y-4 py-3">
               {[1, 2, 3, 4].map((i) => (
                 <div key={i} className="flex items-center gap-3">
-                  <div className="w-11 h-11 rounded-full ig-skeleton" />
+                  <div className="w-11 h-11 rounded-full ig-skeleton shrink-0" />
                   <div className="flex-1 h-4 rounded ig-skeleton" />
                 </div>
               ))}
             </div>
           ) : filtered.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-[300px] px-10 text-center">
+            <div className="flex flex-col items-center justify-center h-[300px] px-6 text-center">
               <p className="font-semibold text-[15px] mb-1">{t.notifications.emptyTitle}</p>
               <p className="text-sm text-[var(--ig-secondary-text)]">
                 {t.notifications.emptyDesc}
@@ -251,13 +258,13 @@ export function NotificationsDrawer() {
             <>
               {today.length > 0 && (
                 <div className="pb-3 mb-2">
-                  <div className="px-10 py-2 text-[17px] font-bold">{t.notifications.today}</div>
+                  <div className="px-6 py-2 text-[17px] font-bold">{t.notifications.today}</div>
                   {today.map(renderItem)}
                 </div>
               )}
               {earlier.length > 0 && (
                 <div>
-                  <div className="px-10 py-2 text-[17px] font-bold">{t.notifications.earlier}</div>
+                  <div className="px-6 py-2 text-[17px] font-bold">{t.notifications.earlier}</div>
                   {earlier.map(renderItem)}
                 </div>
               )}

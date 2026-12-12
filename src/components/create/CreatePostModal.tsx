@@ -296,16 +296,15 @@ export function CreatePostModal() {
       </button>
 
       <div
-        className={`rounded-none md:rounded-[12px] bg-[var(--ig-menu-bg)] border-0 md:border border-[var(--ig-subtle-border)] overflow-hidden flex flex-col transition-all duration-200 ${
+        className={`rounded-none md:rounded-[16px] bg-[var(--ig-elevated-bg)] border-0 md:border border-[var(--ig-subtle-border)] overflow-hidden flex flex-col transition-all duration-200 ${
           step <= 2
-            ? "w-full h-[100dvh] md:max-w-[540px] md:h-[580px]"
-            : "w-full h-[100dvh] md:max-w-[880px] md:h-[600px]"
+            ? "w-full h-[100dvh] md:max-w-[608px] md:h-[651px]"
+            : "w-full h-[100dvh] md:max-w-[940px] md:h-[651px]"
         }`}
         style={{ boxShadow: "var(--ig-shadow)" }}
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Official 44px Header Bar */}
-        <div className="h-[44px] px-4 border-b border-[var(--ig-elevated-separator)] flex items-center justify-between shrink-0 bg-[var(--ig-primary-bg)] md:bg-transparent">
+        <div className="h-[43px] px-4 border-b border-[var(--ig-elevated-separator)] flex items-center justify-between shrink-0 bg-[var(--ig-primary-bg)]">
           <div className="w-16 flex items-center">
             {step > 1 ? (
               <button
@@ -387,7 +386,7 @@ export function CreatePostModal() {
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="h-[36px] px-4 rounded-[8px] bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] text-white text-[14px] font-semibold transition-colors"
+              className="h-[32px] px-4 rounded-[8px] bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] text-white text-[14px] font-semibold transition-colors"
             >
               {t.createModal.selectFromComputer}
             </button>
@@ -592,9 +591,8 @@ export function CreatePostModal() {
               )}
             </div>
 
-            {/* STEP 3 & 4 RIGHT INSPECTOR PANEL */}
             {step >= 3 && (
-              <div className="w-full md:w-[340px] border-t md:border-t-0 md:border-l border-[var(--ig-elevated-separator)] overflow-y-auto shrink-0 max-h-[50vh] md:max-h-none bg-[var(--ig-menu-bg)]">
+              <div className="w-full md:w-[340px] border-t md:border-t-0 md:border-l border-[var(--ig-elevated-separator)] overflow-y-auto shrink-0 max-h-[50vh] md:max-h-none bg-[var(--ig-elevated-bg)]">
                 {step === 3 ? (
                   <div className="flex flex-col h-full">
                     {/* Official 2-Tab Bar: 滤镜 | 调整 */}

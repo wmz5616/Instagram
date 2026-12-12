@@ -3,22 +3,13 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
+import { extractValidNote, getBlockedUserIdSet } from "@/lib/notes";
 import type { UserNoteDTO, UserSettingsData } from "@/types/instagram";
 
 const noteSchema = z.object({
   text: z.string().trim().min(1).max(60),
   audience: z.enum(["mutual_followers", "close_friends"]).default("mutual_followers"),
 });
-
-function extractValidNote(settingsJson: unknown) {
-  const s = (settingsJson && typeof settingsJson === "object"
-    ? settingsJson
-    : {}) as UserSettingsData;
-  const note = s.activeNote;
-  if (!note || !note.text || !note.expiresAt) return null;
-  if (new Date(note.expiresAt).getTime() <= Date.now()) return null;
-  return note;
-}
 
 export async function GET() {
   try {
@@ -27,7 +18,7 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const [me, followingRows, closeFriendOfRows] = await Promise.all([
+    const [me, followingRows, followerRows, closeFriendOfRows, blockedSet] = await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
         select: {
@@ -54,17 +45,39 @@ export async function GET() {
           },
         },
       }),
+      prisma.follow.findMany({
+        where: { followingId: userId },
+        select: { followerId: true },
+      }),
       prisma.closeFriend.findMany({
         where: { friendId: userId },
-        select: { userId: true },
+        select: {
+          user: {
+            select: {
+              id: true,
+              username: true,
+              fullName: true,
+              avatarUrl: true,
+              isVerified: true,
+              settingsJson: true,
+            },
+          },
+        },
       }),
+      getBlockedUserIdSet(userId),
     ]);
 
     if (!me) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    const closeFriendOwners = new Set(closeFriendOfRows.map((r) => r.userId));
+    const mySettings = (
+      me.settingsJson && typeof me.settingsJson === "object" && !Array.isArray(me.settingsJson)
+        ? me.settingsJson
+        : {}
+    ) as UserSettingsData;
+    const mutedUsers = mySettings.mutedUsers || {};
+
     const myActive = extractValidNote(me.settingsJson);
     const myNote: UserNoteDTO | null = myActive
       ? {
@@ -82,14 +95,47 @@ export async function GET() {
         }
       : null;
 
-    const notes: UserNoteDTO[] = [];
+    const followersSet = new Set(followerRows.map((r) => r.followerId));
+    const closeFriendOwners = new Set(closeFriendOfRows.map((r) => r.user.id));
+
+    const candidateMap = new Map<
+      string,
+      {
+        id: string;
+        username: string;
+        fullName: string;
+        avatarUrl: string;
+        isVerified: boolean;
+        settingsJson: unknown;
+      }
+    >();
+
     for (const row of followingRows) {
-      const u = row.following;
+      candidateMap.set(row.following.id, row.following);
+    }
+    for (const row of closeFriendOfRows) {
+      if (!candidateMap.has(row.user.id)) {
+        candidateMap.set(row.user.id, row.user);
+      }
+    }
+
+    const notes: UserNoteDTO[] = [];
+    for (const u of candidateMap.values()) {
+      if (u.id === userId) continue;
+      if (blockedSet.has(u.id)) continue;
+      if (mutedUsers[u.id]?.stories) continue;
+
       const active = extractValidNote(u.settingsJson);
       if (!active) continue;
-      if (active.audience === "close_friends" && !closeFriendOwners.has(u.id)) {
-        continue;
+
+      if (active.audience === "close_friends") {
+        if (!closeFriendOwners.has(u.id)) continue;
+      } else {
+        const iFollowThem = followingRows.some((r) => r.following.id === u.id);
+        const theyFollowMe = followersSet.has(u.id);
+        if (!iFollowThem || !theyFollowMe) continue;
       }
+
       notes.push({
         user: {
           id: u.id,

@@ -18,9 +18,11 @@ export async function GET() {
       excludeIds = [currentUserId, ...followingIds];
     }
 
-    const candidates = await prisma.user.findMany({
+    const followingSet = new Set(followingIds);
+
+    let candidates = await prisma.user.findMany({
       where: excludeIds.length > 0 ? { id: { notIn: excludeIds } } : {},
-      take: 6,
+      take: 5,
       orderBy: { createdAt: "desc" },
       select: {
         id: true,
@@ -38,6 +40,28 @@ export async function GET() {
       },
     });
 
+    if (candidates.length === 0 && currentUserId) {
+      candidates = await prisma.user.findMany({
+        where: { id: { not: currentUserId } },
+        take: 5,
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          username: true,
+          fullName: true,
+          avatarUrl: true,
+          isVerified: true,
+          followers: {
+            where: { followerId: { not: currentUserId } },
+            take: 3,
+            include: {
+              follower: { select: { username: true, avatarUrl: true } },
+            },
+          },
+        },
+      });
+    }
+
     const suggestions = candidates.map((c) => {
       const mutuals = c.followers.map((f) => f.follower);
       return {
@@ -46,7 +70,7 @@ export async function GET() {
         fullName: c.fullName,
         avatarUrl: c.avatarUrl,
         isVerified: c.isVerified,
-        isFollowing: false,
+        isFollowing: followingSet.has(c.id),
         mutualUsernames: mutuals.map((m) => m.username),
         mutualAvatars: mutuals.map((m) => m.avatarUrl),
       };

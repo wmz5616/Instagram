@@ -9,6 +9,7 @@ import { UserAvatar } from "@/components/common/UserAvatar";
 import { AccountSwitcherModal } from "@/components/common/AccountSwitcherModal";
 import { NoteComposerModal } from "@/components/direct/NoteComposerModal";
 import { NotFoundView } from "@/components/common/NotFoundView";
+import { SettingsFooter } from "@/components/settings/SettingsFooter";
 import {
   VerifiedBadgeIcon,
   SettingsGearIcon,
@@ -47,6 +48,7 @@ interface ProfileData {
   followerCount: number;
   followingCount: number;
   mutualFollowers?: { username: string; avatarUrl: string }[];
+  activeNote?: UserNoteDTO | null;
 }
 
 function ProfileContent() {
@@ -73,6 +75,7 @@ function ProfileContent() {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [myNote, setMyNote] = useState<UserNoteDTO | null>(null);
   const [noteModalOpen, setNoteModalOpen] = useState(false);
+  const [viewingPeerNote, setViewingPeerNote] = useState<UserNoteDTO | null>(null);
 
   useEffect(() => {
     if (!user) {
@@ -133,7 +136,34 @@ function ProfileContent() {
       setProfile((p) =>
         p ? { ...p, isFollowing: data.isFollowing, followerCount: data.followerCount } : null
       );
+      fetch(`/api/users/${encodeURIComponent(profile.username)}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((fresh) => {
+          if (fresh?.profile) setProfile(fresh.profile);
+        })
+        .catch(() => {});
     }
+  };
+
+  const handleReplyPeerNote = async (
+    peerUserId: string,
+    replyText: string,
+    noteText?: string
+  ) => {
+    const res = await fetch("/api/conversations", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ targetUserId: peerUserId }),
+    });
+    if (!res.ok) return;
+    const { conversationId } = await res.json();
+    const content = noteText ? `「${noteText}」\n${replyText}` : replyText;
+    await fetch(`/api/conversations/${conversationId}/messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content, messageType: "TEXT" }),
+    });
+    router.push(`/direct/inbox?conv=${conversationId}`);
   };
 
   const openMessage = async () => {
@@ -189,7 +219,7 @@ function ProfileContent() {
 
   if (loading) {
     return (
-      <div className="max-w-[1410px] mx-auto px-5 py-10">
+      <div className="max-w-[1060px] mx-auto px-5 py-10">
         <div className="max-w-[680px] mx-auto flex items-center gap-10 mb-10">
           <div className="w-[150px] h-[150px] rounded-full ig-skeleton shrink-0" />
           <div className="flex-1 space-y-4">
@@ -198,8 +228,8 @@ function ProfileContent() {
             <div className="w-80 h-4 rounded ig-skeleton" />
           </div>
         </div>
-        <div className="grid grid-cols-3 lg:grid-cols-5 gap-[2px]">
-          {[1, 2, 3, 4, 5].map((i) => (
+        <div className="grid grid-cols-3 lg:grid-cols-4 gap-[2px] rounded-t-[12px] overflow-hidden">
+          {[1, 2, 3, 4].map((i) => (
             <div key={i} className="aspect-[3/4] ig-skeleton" />
           ))}
         </div>
@@ -263,15 +293,8 @@ function ProfileContent() {
             </button>
             <div className="flex items-center gap-1 font-semibold text-[16px] leading-[22px] max-w-[65%] min-w-0">
               <span className="truncate leading-[22px]">{profile.username}</span>
-              {profile.isVerified && <VerifiedBadgeIcon size={13} className="shrink-0" />}
             </div>
-            <button
-              type="button"
-              aria-label={t.feed.more}
-              className="w-8 h-8 flex items-center justify-center text-[var(--ig-primary-text)] active:opacity-60"
-            >
-              <EllipsisIcon size={22} />
-            </button>
+            <span className="w-8" aria-hidden="true" />
           </>
         )}
       </div>
@@ -280,11 +303,14 @@ function ProfileContent() {
       <header className="md:hidden px-4 pt-3 pb-4">
         <div className="flex items-center gap-6 mb-3">
           <div className="relative shrink-0 pt-3">
-            {profile.isSelf && (
+            {profile.isSelf ? (
               <button
                 type="button"
-                onClick={() => setNoteModalOpen(true)}
-                className={`absolute -top-2 left-1/2 -translate-x-1/2 max-w-[96px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[11px] px-2.5 py-1 rounded-[12px] shadow-md truncate z-10 cursor-pointer hover:scale-105 transition-transform ${
+                onClick={() => {
+                  setViewingPeerNote(null);
+                  setNoteModalOpen(true);
+                }}
+                className={`absolute -top-2 left-1/2 -translate-x-1/2 max-w-[104px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[11px] px-2.5 py-1 rounded-[12px] shadow-md truncate z-10 cursor-pointer hover:scale-105 transition-transform ${
                   myNote ? "text-[var(--ig-primary-text)] font-medium" : "text-[var(--ig-secondary-text)]"
                 }`}
               >
@@ -292,20 +318,51 @@ function ProfileContent() {
                 <span className="absolute -bottom-1 left-3.5 w-2 h-2 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
                 <span className="absolute -bottom-2 left-5 w-1.5 h-1.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
               </button>
-            )}
-            <UserAvatar
-              src={profile.avatarUrl}
-              alt={profile.username}
-              size={77}
-              hasStory={profile.hasActiveStory}
-              hasUnreadStory={profile.hasUnreadStory}
-            />
+            ) : profile.activeNote ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setViewingPeerNote(profile.activeNote || null);
+                  setNoteModalOpen(true);
+                }}
+                className="absolute -top-2 left-1/2 -translate-x-1/2 max-w-[110px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[11px] text-[var(--ig-primary-text)] font-medium px-2.5 py-1 rounded-[12px] shadow-md truncate z-10 cursor-pointer hover:scale-105 transition-transform"
+              >
+                {profile.activeNote.text}
+                <span className="absolute -bottom-1 left-3.5 w-2 h-2 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
+                <span className="absolute -bottom-2 left-5 w-1.5 h-1.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
+              </button>
+            ) : null}
+            <div
+              className={`rounded-full p-[2px] ${
+                (profile.isSelf && myNote?.audience === "close_friends") ||
+                (!profile.isSelf && profile.activeNote?.audience === "close_friends")
+                  ? "ring-2 ring-emerald-500"
+                  : ""
+              }`}
+            >
+              <UserAvatar
+                src={profile.avatarUrl}
+                alt={profile.username}
+                size={77}
+                hasStory={profile.hasActiveStory}
+                hasUnreadStory={profile.hasUnreadStory}
+              />
+            </div>
           </div>
 
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5 text-[15px] font-semibold mb-2.5 truncate">
               <span className="truncate">{profile.username}</span>
               {profile.isVerified && <VerifiedBadgeIcon size={14} className="shrink-0" />}
+              {!profile.isSelf && (
+                <button
+                  type="button"
+                  aria-label={t.feed.more}
+                  className="p-0.5 ml-0.5 text-[var(--ig-primary-text)] active:opacity-60 shrink-0"
+                >
+                  <EllipsisIcon size={18} />
+                </button>
+              )}
             </div>
             <div className="grid grid-cols-3 gap-2 text-left">
               <div>
@@ -375,6 +432,32 @@ function ProfileContent() {
               <span>{profile.username}</span>
             </a>
           </div>
+          {!profile.isSelf &&
+            profile.mutualFollowers &&
+            profile.mutualFollowers.length > 0 && (
+              <div className="flex items-center gap-2 pt-1.5 text-[13px] leading-[17px] text-[var(--ig-secondary-text)]">
+                <span className="flex items-center -space-x-1.5 shrink-0">
+                  {profile.mutualFollowers.slice(0, 3).map((mf, idx) => (
+                    <img
+                      key={idx}
+                      src={mf.avatarUrl}
+                      alt={mf.username}
+                      className="w-[22px] h-[22px] rounded-full object-cover ring-2 ring-[var(--ig-primary-bg)]"
+                    />
+                  ))}
+                </span>
+                <span className="truncate">
+                  {profile.mutualFollowers.length === 1
+                    ? fmt(t.rightSidebar.followedByOne, {
+                        name: profile.mutualFollowers[0].username,
+                      })
+                    : fmt(t.rightSidebar.followedByMany, {
+                        name: profile.mutualFollowers[0].username,
+                        count: profile.mutualFollowers.length - 1,
+                      })}
+                </span>
+              </div>
+            )}
         </div>
 
         {/* Official Mobile 32px Action Buttons */}
@@ -389,7 +472,7 @@ function ProfileContent() {
               </Link>
               <button
                 type="button"
-                onClick={() => openCreateModal("post")}
+                onClick={() => setTab("saved")}
                 className="flex-1 h-[32px] rounded-[8px] bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] flex items-center justify-center text-[14px] font-semibold"
               >
                 {t.profile.shareNewPost}
@@ -427,17 +510,39 @@ function ProfileContent() {
             </>
           )}
         </div>
+
+        {profile.isSelf && (
+          <div className="mt-4 flex items-center gap-4 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => openCreateModal("story")}
+              className="flex flex-col items-center gap-1.5 shrink-0 active:opacity-70"
+            >
+              <span className="w-[62px] h-[62px] rounded-full border border-[var(--ig-separator)] p-[3px] flex items-center justify-center">
+                <span className="w-full h-full rounded-full bg-[var(--ig-secondary-bg)]/60 flex items-center justify-center text-[var(--ig-secondary-text)] text-[28px] font-light leading-none">
+                  +
+                </span>
+              </span>
+              <span className="text-[12px] font-medium text-[var(--ig-primary-text)]">
+                {locale === "zh-CN" ? "新建" : locale === "zh-TW" ? "新增" : "New"}
+              </span>
+            </button>
+          </div>
+        )}
       </header>
 
       {/* Desktop Profile Header (unchanged 2026 desktop fidelity) */}
       <header className="hidden md:block max-w-[680px] mx-auto mb-8">
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6 sm:gap-11 mb-6">
           <div className="relative shrink-0 pt-3">
-            {profile.isSelf && (
+            {profile.isSelf ? (
               <button
                 type="button"
-                onClick={() => setNoteModalOpen(true)}
-                className={`absolute -top-2 left-1/2 -translate-x-1/2 max-w-[140px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[12px] px-3 py-1.5 rounded-[14px] shadow-md truncate z-10 cursor-pointer hover:scale-105 transition-transform ${
+                onClick={() => {
+                  setViewingPeerNote(null);
+                  setNoteModalOpen(true);
+                }}
+                className={`absolute -top-2 left-1/2 -translate-x-1/2 max-w-[144px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[12px] px-3 py-1.5 rounded-[14px] shadow-md truncate z-10 cursor-pointer hover:scale-105 transition-transform ${
                   myNote ? "text-[var(--ig-primary-text)] font-medium" : "text-[var(--ig-secondary-text)]"
                 }`}
               >
@@ -445,14 +550,36 @@ function ProfileContent() {
                 <span className="absolute -bottom-1 left-4 w-2.5 h-2.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
                 <span className="absolute -bottom-2.5 left-6 w-1.5 h-1.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
               </button>
-            )}
-            <UserAvatar
-              src={profile.avatarUrl}
-              alt={profile.username}
-              size={150}
-              hasStory={profile.hasActiveStory}
-              hasUnreadStory={profile.hasUnreadStory}
-            />
+            ) : profile.activeNote ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setViewingPeerNote(profile.activeNote || null);
+                  setNoteModalOpen(true);
+                }}
+                className="absolute -top-2 left-1/2 -translate-x-1/2 max-w-[144px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[12px] text-[var(--ig-primary-text)] font-medium px-3 py-1.5 rounded-[14px] shadow-md truncate z-10 cursor-pointer hover:scale-105 transition-transform"
+              >
+                {profile.activeNote.text}
+                <span className="absolute -bottom-1 left-4 w-2.5 h-2.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
+                <span className="absolute -bottom-2.5 left-6 w-1.5 h-1.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
+              </button>
+            ) : null}
+            <div
+              className={`rounded-full p-[3px] ${
+                (profile.isSelf && myNote?.audience === "close_friends") ||
+                (!profile.isSelf && profile.activeNote?.audience === "close_friends")
+                  ? "ring-2 ring-emerald-500"
+                  : ""
+              }`}
+            >
+              <UserAvatar
+                src={profile.avatarUrl}
+                alt={profile.username}
+                size={150}
+                hasStory={profile.hasActiveStory}
+                hasUnreadStory={profile.hasUnreadStory}
+              />
+            </div>
           </div>
 
           <div className="flex-1 min-w-0 space-y-2.5">
@@ -585,7 +712,7 @@ function ProfileContent() {
               </Link>
               <button
                 type="button"
-                onClick={() => openCreateModal("post")}
+                onClick={() => setTab("saved")}
                 className="flex-1 h-[44px] rounded-[12px] bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] flex items-center justify-center text-[15px] font-semibold transition-colors"
               >
                 {t.profile.shareNewPost}
@@ -623,9 +750,28 @@ function ProfileContent() {
             </>
           )}
         </div>
+
+        {profile.isSelf && (
+          <div className="mt-8 flex items-center gap-6 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => openCreateModal("story")}
+              className="flex flex-col items-center gap-2 shrink-0 hover:opacity-80 transition-opacity"
+            >
+              <span className="w-[77px] h-[77px] rounded-full border border-[var(--ig-separator)] p-[4px] flex items-center justify-center">
+                <span className="w-full h-full rounded-full bg-[var(--ig-secondary-bg)]/50 flex items-center justify-center text-[var(--ig-secondary-text)] text-[36px] font-light leading-none">
+                  +
+                </span>
+              </span>
+              <span className="text-[12px] font-semibold text-[var(--ig-primary-text)]">
+                {locale === "zh-CN" ? "新建" : locale === "zh-TW" ? "新增" : "New"}
+              </span>
+            </button>
+          </div>
+        )}
       </header>
 
-      <div className="max-w-[1410px] mx-auto border-b border-[var(--ig-tablist-border)] flex items-center justify-around md:justify-center md:gap-28 mb-[1px] md:mb-[2px]">
+      <div className="max-w-[1060px] mx-auto border-b border-[var(--ig-tablist-border)] flex items-center justify-around md:justify-center md:gap-28 mb-[1px] md:mb-[2px]">
         <button
           type="button"
           onClick={() => setTab("posts")}
@@ -681,7 +827,7 @@ function ProfileContent() {
         </button>
       </div>
 
-      <div className="max-w-[1410px] mx-auto">
+      <div className="max-w-[1060px] mx-auto">
         {activeItems.length === 0 ? (
           <div className="py-20 text-center">
             <p className="text-[22px] font-bold mb-2">
@@ -702,7 +848,7 @@ function ProfileContent() {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-3 lg:grid-cols-5 gap-[1px] rounded-none md:rounded-t-[6px] overflow-hidden">
+          <div className="grid grid-cols-3 lg:grid-cols-4 gap-[2px] rounded-none md:rounded-t-[12px] overflow-hidden">
             {activeItems.map((post) => {
               const m = post.media[0];
               const thumb = m?.thumbnailUrl || m?.mediaUrl;
@@ -924,6 +1070,10 @@ function ProfileContent() {
           </>
         );
       })()}
+      <div className="hidden md:block mt-12">
+        <SettingsFooter />
+      </div>
+
       <AccountSwitcherModal
         open={switcherOpen}
         onClose={() => setSwitcherOpen(false)}
@@ -931,9 +1081,18 @@ function ProfileContent() {
       <NoteComposerModal
         open={noteModalOpen}
         existingNote={myNote}
-        viewingPeerNote={null}
-        onClose={() => setNoteModalOpen(false)}
-        onNoteUpdated={(note) => setMyNote(note)}
+        viewingPeerNote={viewingPeerNote}
+        onClose={() => {
+          setNoteModalOpen(false);
+          setViewingPeerNote(null);
+        }}
+        onNoteUpdated={(note) => {
+          setMyNote(note);
+          if (profile.isSelf) {
+            setProfile((p) => (p ? { ...p, activeNote: note } : null));
+          }
+        }}
+        onReplyToPeerNote={handleReplyPeerNote}
       />
     </div>
   );

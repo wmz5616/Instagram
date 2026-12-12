@@ -604,3 +604,102 @@ export function ThreadsIcon({ size = 16, className = "", ...props }: IconProps) 
     </svg>
   );
 }
+
+export function WhatsAppIcon({ size = 20, className = "", ...props }: IconProps) {
+  return (
+    <svg aria-hidden="true" fill="none" height={size} width={size} viewBox="0 0 24 24" className={className} {...props}>
+      <path
+        d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.87 9.87 0 0 0 4.79 1.22c5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2Z"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M9.6 8.4c-.2-.45-.4-.46-.6-.47h-.5c-.18 0-.47.07-.72.34-.25.27-.95.93-.95 2.26 0 1.33.97 2.62 1.1 2.8.14.18 1.88 3 4.64 4.09 2.3.91 2.77.73 3.27.68.5-.05 1.6-.66 1.83-1.29.22-.63.22-1.18.16-1.29-.07-.11-.25-.18-.52-.32-.27-.14-1.6-.79-1.85-.88-.25-.09-.43-.14-.61.14-.18.27-.7.88-.86 1.06-.16.18-.32.2-.59.07-.27-.14-1.15-.42-2.19-1.35-.81-.72-1.35-1.61-1.51-1.88-.16-.27-.02-.42.12-.55.12-.12.27-.32.41-.48.14-.16.18-.27.27-.45.09-.18.05-.34-.02-.48-.07-.14-.6-1.46-.83-2Z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+export function ExpandWindowIcon({ size = 18, className = "", ...props }: IconProps) {
+  return (
+    <svg aria-hidden="true" fill="none" height={size} width={size} viewBox="0 0 24 24" className={className} {...props}>
+      <path d="M15 3h6v6M9 21H3v-6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function MicIcon({ size = 22, className = "", ...props }: IconProps) {
+  return (
+    <svg aria-hidden="true" fill="none" height={size} width={size} viewBox="0 0 24 24" className={className} {...props}>
+      <rect x="9" y="2.5" width="6" height="11" rx="3" stroke="currentColor" strokeWidth="1.9" />
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5M9 21.5h6" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function StickerIcon({ size = 22, className = "", ...props }: IconProps) {
+  return (
+    <svg aria-hidden="true" fill="none" height={size} width={size} viewBox="0 0 24 24" className={className} {...props}>
+      <path d="M15.5 21H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v8.5L15.5 21Z" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
+      <path d="M15 21v-4a2 2 0 0 1 2-2h4" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" />
+      <circle cx="9.25" cy="10" r="1.15" fill="currentColor" />
+      <circle cx="14.75" cy="10" r="1.15" fill="currentColor" />
+      <path d="M9.2 13.8c.75 1 1.75 1.5 2.8 1.5s2.05-.5 2.8-1.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function LinkChainIcon({ size = 20, className = "", ...props }: IconProps) {
+  return (
+    <svg aria-hidden="true" fill="none" height={size} width={size} viewBox="0 0 24 24" className={className} {...props}>
+      <path d="M10.5 13.5a4.5 4.5 0 0 0 6.364 0l2.121-2.121a4.5 4.5 0 0 0-6.364-6.364l-1.06 1.06" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M13.5 10.5a4.5 4.5 0 0 0-6.364 0l-2.121 2.121a4.5 4.5 0 1 0 6.364 6.364l1.06-1.06" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function CheckCircleSolidIcon({ size = 24, className = "", ...props }: IconProps) {
+  return (
+    <svg aria-hidden="true" height={size} width={size} viewBox="0 0 24 24" fill="none" className={className} {...props}>
+      <circle cx="12" cy="12" r="10.5" fill="currentColor" />
+      <path d="M7.8 12.2l2.9 2.9 5.7-6" stroke="var(--ig-primary-bg)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function FacebookCircleIcon({ size = 20, className = "", ...props }: IconProps) {
+  return (
+    <svg aria-hidden="true" fill="none" height={size} width={size} viewBox="0 0 24 24" className={className} {...props}>
+      <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M13.2 21.3v-7h2.3l.35-2.7H13.2V9.9c0-.78.22-1.32 1.35-1.32h1.44V6.15c-.25-.03-1.1-.1-2.1-.1-2.08 0-3.5 1.27-3.5 3.6v1.95H8.1v2.7h2.29v7" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function MessengerCircleIcon({ size = 20, className = "", ...props }: IconProps) {
+  return (
+    <svg aria-hidden="true" fill="none" height={size} width={size} viewBox="0 0 24 24" className={className} {...props}>
+      <path d="M12 2.5c-5.25 0-9.5 3.92-9.5 8.75 0 2.75 1.38 5.2 3.55 6.8V21.5l3.3-1.81c.85.24 1.74.36 2.65.36 5.25 0 9.5-3.92 9.5-8.75S17.25 2.5 12 2.5Z" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
+      <path d="M7.5 13.8l3.2-3.4 2.3 2.1 3.5-2.1-3.2 3.4-2.3-2.1-3.5 2.1Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+export function EmailIcon({ size = 20, className = "", ...props }: IconProps) {
+  return (
+    <svg aria-hidden="true" fill="none" height={size} width={size} viewBox="0 0 24 24" className={className} {...props}>
+      <rect x="3" y="5" width="18" height="14" rx="2.5" stroke="currentColor" strokeWidth="1.8" />
+      <path d="M4 7l8 6 8-6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function XSocialIcon({ size = 18, className = "", ...props }: IconProps) {
+  return (
+    <svg aria-hidden="true" fill="currentColor" height={size} width={size} viewBox="0 0 24 24" className={className} {...props}>
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  );
+}

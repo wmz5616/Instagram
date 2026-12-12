@@ -8,16 +8,17 @@ export function formatRelativeTime(
   const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
   const units = getMessages(locale).time;
 
-  if (diffSec < 60) return `${diffSec}${units.s}`;
+  const sep = locale === "zh-CN" || locale === "zh-TW" ? " " : "";
+  if (diffSec < 60) return `${diffSec}${sep}${units.s}`;
   const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin}${units.m}`;
+  if (diffMin < 60) return `${diffMin}${sep}${units.m}`;
   const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}${units.h}`;
+  if (diffHr < 24) return `${diffHr}${sep}${units.h}`;
   const diffDay = Math.floor(diffHr / 24);
-  if (diffDay < 7) return `${diffDay}${units.d}`;
+  if (diffDay < 7) return `${diffDay}${sep}${units.d}`;
   const diffWeek = Math.floor(diffDay / 7);
-  if (diffWeek < 52) return `${diffWeek}${units.w}`;
-  return `${Math.floor(diffDay / 365)}${units.y}`;
+  if (diffWeek < 52) return `${diffWeek}${sep}${units.w}`;
+  return `${Math.floor(diffDay / 365)}${sep}${units.y}`;
 }
 
 export function formatCount(count: number, locale: Locale = "zh-CN"): string {

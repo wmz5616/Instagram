@@ -180,10 +180,10 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
             prev.map((c) =>
               c.id === replyTarget.id
                 ? {
-                    ...c,
-                    replyCount: c.replyCount + 1,
-                    replies: [...(c.replies || []), data.comment],
-                  }
+                  ...c,
+                  replyCount: c.replyCount + 1,
+                  replies: [...(c.replies || []), data.comment],
+                }
                 : c
             )
           );
@@ -227,8 +227,8 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
     post?.aspectRatio === "16:9"
       ? "aspect-video"
       : post?.aspectRatio === "1:1"
-      ? "aspect-square"
-      : "aspect-[3/4]";
+        ? "aspect-square"
+        : "aspect-[3/4]";
 
   return (
     <>
@@ -338,8 +338,8 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
                                 {c.likeCount === 1
                                   ? t.postModal.likeOne
                                   : fmt(t.postModal.likeMany, {
-                                      count: formatCount(c.likeCount, locale),
-                                    })}
+                                    count: formatCount(c.likeCount, locale),
+                                  })}
                               </span>
                             )}
                             <button
@@ -412,8 +412,8 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
                                           {r.likeCount === 1
                                             ? t.postModal.likeOne
                                             : fmt(t.postModal.likeMany, {
-                                                count: formatCount(r.likeCount, locale),
-                                              })}
+                                              count: formatCount(r.likeCount, locale),
+                                            })}
                                         </span>
                                       )}
                                     </div>
@@ -511,19 +511,15 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
                       {post.author.username}
                     </Link>
                     {post.author.isVerified && <VerifiedBadgeIcon size={13} className="shrink-0" />}
-                    {user && user.id !== post.author.id && (
+                    {user && user.id !== post.author.id && !isFollowingAuthor && (
                       <>
                         <span className="text-[var(--ig-secondary-text)]">•</span>
                         <button
                           type="button"
                           onClick={handleToggleFollow}
-                          className={`px-2 py-0.5 rounded-[6px] text-[13px] font-semibold shrink-0 transition-colors ${
-                            isFollowingAuthor
-                              ? "border border-[var(--ig-primary-text)]/80 text-[var(--ig-primary-text)]"
-                              : "text-[var(--ig-link-text)]"
-                          }`}
+                          className="text-[13px] font-semibold text-[var(--ig-link-text)] shrink-0"
                         >
-                          {isFollowingAuthor ? t.feed.following : t.feed.follow}
+                          {t.feed.follow}
                         </button>
                       </>
                     )}
@@ -577,11 +573,10 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
                     type="button"
                     onClick={() => setSlideIdx(idx)}
                     aria-label={`Slide ${idx + 1}`}
-                    className={`w-1.5 h-1.5 rounded-full transition-colors ${
-                      idx === slideIdx
-                        ? "bg-[var(--ig-primary-button)]"
-                        : "bg-[var(--ig-stroke)]"
-                    }`}
+                    className={`w-1.5 h-1.5 rounded-full transition-colors ${idx === slideIdx
+                      ? "bg-[var(--ig-primary-button)]"
+                      : "bg-[var(--ig-stroke)]"
+                      }`}
                   />
                 ))}
               </div>
@@ -670,8 +665,8 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
                         </Link>{" "}
                         {post.likeCount > 1
                           ? fmt(t.feed.likedByMany, {
-                              count: formatCount(post.likeCount - 1, locale),
-                            })
+                            count: formatCount(post.likeCount - 1, locale),
+                          })
                           : t.feed.likedByOne}
                       </>
                     ) : (
@@ -679,8 +674,8 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
                         {post.likeCount === 1
                           ? t.postModal.likeOne
                           : fmt(t.postModal.likeMany, {
-                              count: formatCount(post.likeCount, locale),
-                            })}
+                            count: formatCount(post.likeCount, locale),
+                          })}
                       </span>
                     )}
                   </div>
@@ -726,8 +721,8 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
                 >
                   {post.commentCount > 0
                     ? fmt(t.feed.viewAllComments, {
-                        count: formatCount(post.commentCount, locale),
-                      })
+                      count: formatCount(post.commentCount, locale),
+                    })
                     : t.postModal.addComment}
                 </button>
               )}
@@ -758,96 +753,32 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
         </button>
 
         <div
-          className="w-full max-w-[1180px] h-[calc(100vh-48px)] max-h-[852px] rounded-[12px] overflow-hidden bg-[var(--ig-elevated-bg)] flex flex-row border border-[var(--ig-subtle-border)]"
+          className="w-full max-w-[1084px] h-[calc(100vh-48px)] max-h-[820px] rounded-[16px] overflow-hidden bg-[var(--ig-primary-bg)] flex flex-row border border-[var(--ig-subtle-border)]"
           onClick={(e) => e.stopPropagation()}
         >
 
-        {loading || !post ? (
-          <div className="w-full h-full flex items-center justify-center text-[var(--ig-secondary-text)]">
-            {loading ? t.postModal.loading : t.postModal.notFound}
-          </div>
-        ) : (
-          <>
-            {/* Left Media Column — supports touch swipe, mouse drag, trackpad & keyboard arrows */}
-            <div className="relative h-[42vh] md:h-auto md:flex-1 bg-black flex items-center justify-center shrink-0 md:shrink overflow-hidden select-none">
-              <MediaCarousel
-                media={post.media}
-                slideIdx={slideIdx}
-                onSlideChange={setSlideIdx}
-                altFallback={post.caption || post.author.username}
-                onDoubleTap={togglePostLike}
-                variant="modal"
-                showInnerDots
-              />
+          {loading || !post ? (
+            <div className="w-full h-full flex items-center justify-center text-[var(--ig-secondary-text)]">
+              {loading ? t.postModal.loading : t.postModal.notFound}
             </div>
-
-            {/* Right Comments Panel — Official 500px on elevated #212328 surface */}
-            <div className="w-full md:w-[500px] flex flex-col bg-[var(--ig-elevated-bg)] flex-1 md:flex-none md:shrink-0 min-h-0 md:h-full">
-              <div className="h-[60px] flex items-center justify-between px-4 border-b border-[var(--ig-elevated-separator)] shrink-0">
-                <div className="flex items-center gap-3 min-w-0">
-                  <Link
-                    href={`/${encodeURIComponent(post.author.username)}`}
-                    onClick={onClose}
-                  >
-                    <UserAvatar
-                      src={post.author.avatarUrl}
-                      alt={post.author.username}
-                      size={32}
-                      hasStory={post.author.hasActiveStory}
-                      hasUnreadStory={post.author.hasUnreadStory}
-                    />
-                  </Link>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 text-sm truncate">
-                      <Link
-                        href={`/${encodeURIComponent(post.author.username)}`}
-                        onClick={onClose}
-                        className="font-semibold hover:opacity-70 truncate"
-                      >
-                        {post.author.username}
-                      </Link>
-                      {post.author.isVerified && <VerifiedBadgeIcon size={12} />}
-                      {user && user.id !== post.author.id && (
-                        <>
-                          <span className="text-[var(--ig-secondary-text)]">•</span>
-                          <button
-                            type="button"
-                            onClick={handleToggleFollow}
-                            className="font-semibold text-[var(--ig-link-text)] hover:text-[var(--ig-link-hover)]"
-                          >
-                            {isFollowingAuthor ? t.feed.following : t.feed.follow}
-                          </button>
-                        </>
-                      )}
-                    </div>
-                    {post.location && (
-                      <div className="text-xs text-[var(--ig-secondary-text)] truncate">
-                        {post.location}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {user?.id === post.author.id ? (
-                    <button
-                      type="button"
-                      onClick={handleDelete}
-                      className="text-xs font-semibold text-[var(--ig-destructive)] hover:opacity-75 px-2 py-1"
-                    >
-                      {t.postModal.delete}
-                    </button>
-                  ) : (
-                    <button type="button" className="p-1 hover:opacity-65">
-                      <EllipsisIcon size={24} />
-                    </button>
-                  )}
-                </div>
+          ) : (
+            <>
+              {/* Left Media Column — supports touch swipe, mouse drag, trackpad & keyboard arrows */}
+              <div className="relative h-[42vh] md:h-auto md:flex-1 bg-black flex items-center justify-center shrink-0 md:shrink overflow-hidden select-none">
+                <MediaCarousel
+                  media={post.media}
+                  slideIdx={slideIdx}
+                  onSlideChange={setSlideIdx}
+                  altFallback={post.caption || post.author.username}
+                  onDoubleTap={togglePostLike}
+                  variant="modal"
+                  showInnerDots
+                />
               </div>
 
-              <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-                {post.caption && (
-                  <div className="flex items-start gap-3">
+              <div className="w-full md:w-[500px] flex flex-col bg-[var(--ig-primary-bg)] flex-1 md:flex-none md:shrink-0 min-h-0 md:h-full border-l border-[var(--ig-separator)]">
+                <div className="h-[60px] flex items-center justify-between px-4 border-b border-[var(--ig-separator)] shrink-0">
+                  <div className="flex items-center gap-3 min-w-0">
                     <Link
                       href={`/${encodeURIComponent(post.author.username)}`}
                       onClick={onClose}
@@ -856,238 +787,303 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
                         src={post.author.avatarUrl}
                         alt={post.author.username}
                         size={32}
+                        hasStory={post.author.hasActiveStory}
+                        hasUnreadStory={post.author.hasUnreadStory}
                       />
                     </Link>
-                    <div className="flex-1 text-[15px] leading-[20px] break-words">
-                      <Link
-                        href={`/${encodeURIComponent(post.author.username)}`}
-                        onClick={onClose}
-                        className="font-semibold mr-1.5 hover:opacity-70"
-                      >
-                        {post.author.username}
-                      </Link>
-                      <RichCaption text={post.caption} />
-                      <div className="text-xs text-[var(--ig-secondary-text)] mt-1.5">
-                        {formatRelativeTime(post.createdAt, locale)}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {comments.length === 0 ? (
-                  <div className="text-center py-10 text-sm text-[var(--ig-secondary-text)]">
-                    {t.postModal.noComments}
-                  </div>
-                ) : (
-                  comments.map((c) => (
-                    <div key={c.id} className="space-y-3">
-                      <div className="flex items-start gap-3 group">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-sm truncate">
                         <Link
-                          href={`/${encodeURIComponent(c.author.username)}`}
+                          href={`/${encodeURIComponent(post.author.username)}`}
                           onClick={onClose}
+                          className="font-semibold hover:opacity-70 truncate"
                         >
-                          <UserAvatar
-                            src={c.author.avatarUrl}
-                            alt={c.author.username}
-                            size={32}
-                          />
+                          {post.author.username}
                         </Link>
-                        <div className="flex-1 min-w-0 text-[15px] leading-[20px]">
-                          <div className="break-words">
-                            <Link
-                              href={`/${encodeURIComponent(c.author.username)}`}
-                              onClick={onClose}
-                              className="font-semibold mr-1.5 hover:opacity-70"
-                            >
-                              {c.author.username}
-                            </Link>
-                            <RichCaption text={c.content} />
-                          </div>
-                          <div className="flex items-center gap-3 mt-1.5 text-xs text-[var(--ig-secondary-text)]">
-                            <span>{formatRelativeTime(c.createdAt, locale)}</span>
-                            {c.likeCount > 0 && (
-                              <span className="font-semibold">
-                                {c.likeCount === 1
-                                  ? t.postModal.likeOne
-                                  : fmt(t.postModal.likeMany, {
-                                      count: formatCount(c.likeCount, locale),
-                                    })}
-                              </span>
-                            )}
+                        {post.author.isVerified && <VerifiedBadgeIcon size={12} />}
+                        {user && user.id !== post.author.id && !isFollowingAuthor && (
+                          <>
+                            <span className="text-[var(--ig-secondary-text)]">•</span>
                             <button
                               type="button"
-                              onClick={() => {
-                                setReplyTarget({ id: c.id, username: c.author.username });
-                                setCommentText(`@${c.author.username} `);
-                              }}
-                              className="font-semibold hover:text-[var(--ig-primary-text)]"
+                              onClick={handleToggleFollow}
+                              className="font-semibold text-[var(--ig-link-text)] hover:text-[var(--ig-link-hover)]"
                             >
-                              {t.postModal.reply}
+                              {t.feed.follow}
                             </button>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => toggleCommentLike(c.id, null)}
-                          className="pt-1 hover:opacity-60"
-                        >
-                          <HeartIcon size={12} active={c.isLiked} red={c.isLiked} />
-                        </button>
+                          </>
+                        )}
                       </div>
-
-                      {c.replies && c.replies.length > 0 && (
-                        <div className="pl-11">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedReplies((prev) => ({ ...prev, [c.id]: !prev[c.id] }))
-                            }
-                            className="flex items-center gap-2 text-xs font-semibold text-[var(--ig-secondary-text)] mb-2"
-                          >
-                            <span className="w-6 h-px bg-[var(--ig-secondary-text)] inline-block" />
-                            {expandedReplies[c.id]
-                              ? t.postModal.hideReplies
-                              : fmt(t.postModal.viewReplies, { count: c.replies.length })}
-                          </button>
-
-                          {expandedReplies[c.id] && (
-                            <div className="space-y-3">
-                              {c.replies.map((r) => (
-                                <div key={r.id} className="flex items-start gap-2.5">
-                                  <Link
-                                    href={`/${encodeURIComponent(r.author.username)}`}
-                                    onClick={onClose}
-                                  >
-                                    <UserAvatar
-                                      src={r.author.avatarUrl}
-                                      alt={r.author.username}
-                                      size={26}
-                                    />
-                                  </Link>
-                                  <div className="flex-1 min-w-0 text-[13px] leading-[17px]">
-                                    <Link
-                                      href={`/${encodeURIComponent(r.author.username)}`}
-                                      onClick={onClose}
-                                      className="font-semibold mr-1.5"
-                                    >
-                                      {r.author.username}
-                                    </Link>
-                                    <span>{r.content}</span>
-                                    <div className="flex items-center gap-3 mt-1 text-xs text-[var(--ig-secondary-text)]">
-                                      <span>{formatRelativeTime(r.createdAt, locale)}</span>
-                                      {r.likeCount > 0 && (
-                                        <span className="font-semibold">
-                                          {r.likeCount === 1
-                                            ? t.postModal.likeOne
-                                            : fmt(t.postModal.likeMany, {
-                                                count: formatCount(r.likeCount, locale),
-                                              })}
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleCommentLike(r.id, c.id)}
-                                    className="pt-1 hover:opacity-60"
-                                  >
-                                    <HeartIcon size={12} active={r.isLiked} red={r.isLiked} />
-                                  </button>
-                                </div>
-                              ))}
-                            </div>
-                          )}
+                      {post.location && (
+                        <div className="text-xs text-[var(--ig-secondary-text)] truncate">
+                          {post.location}
                         </div>
                       )}
                     </div>
-                  ))
-                )}
-              </div>
-
-              <div className="border-t border-[var(--ig-separator)] px-4 pt-3 pb-2">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-4">
-                    <button type="button" onClick={togglePostLike} className="hover:opacity-60">
-                      <HeartIcon size={24} active={post.isLiked} red={post.isLiked} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => commentInputRef.current?.focus()}
-                      className="hover:opacity-60"
-                    >
-                      <CommentIcon size={24} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openShareModal(post)}
-                      className="hover:opacity-60"
-                    >
-                      <ShareIcon size={24} />
-                    </button>
                   </div>
-                  <button type="button" onClick={toggleBookmark} className="hover:opacity-60">
-                    <BookmarkIcon size={24} active={post.isBookmarked} />
-                  </button>
+
+                  <div className="flex items-center gap-2">
+                    {user?.id === post.author.id ? (
+                      <button
+                        type="button"
+                        onClick={handleDelete}
+                        className="text-xs font-semibold text-[var(--ig-destructive)] hover:opacity-75 px-2 py-1"
+                      >
+                        {t.postModal.delete}
+                      </button>
+                    ) : (
+                      <button type="button" className="p-1 hover:opacity-65">
+                        <EllipsisIcon size={24} />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                {!post.hideLikeCount &&
-                  !(user?.hideLikeAndShareCounts && user?.id !== post.author.id) && (
-                  <div className="text-sm font-semibold mb-1">
-                    {post.likeCount === 1
-                      ? t.postModal.likeOne
-                      : fmt(t.postModal.likeMany, {
-                          count: formatCount(post.likeCount, locale),
-                        })}
-                  </div>
-                )}
-                <div className="text-[11px] uppercase text-[var(--ig-secondary-text)]">
-                  {fmt(t.postModal.ago, { time: formatRelativeTime(post.createdAt, locale) })}
-                </div>
-              </div>
-
-              {!post.disableComments && (
-                <form
-                  onSubmit={submitComment}
-                  className="border-t border-[var(--ig-separator)] px-4 py-3 flex items-center gap-3"
-                >
-                  <EmojiIcon size={22} className="text-[var(--ig-secondary-text)] shrink-0" />
-                  <div className="flex-1 min-w-0">
-                    {replyTarget && (
-                      <div className="flex items-center justify-between text-xs text-[var(--ig-secondary-text)] mb-1">
-                        <span>
-                          {fmt(t.postModal.replyingTo, { username: replyTarget.username })}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setReplyTarget(null)}
-                          className="hover:text-[var(--ig-primary-text)]"
+                <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+                  {post.caption && (
+                    <div className="flex items-start gap-3">
+                      <Link
+                        href={`/${encodeURIComponent(post.author.username)}`}
+                        onClick={onClose}
+                      >
+                        <UserAvatar
+                          src={post.author.avatarUrl}
+                          alt={post.author.username}
+                          size={32}
+                        />
+                      </Link>
+                      <div className="flex-1 text-[15px] leading-[20px] break-words">
+                        <Link
+                          href={`/${encodeURIComponent(post.author.username)}`}
+                          onClick={onClose}
+                          className="font-semibold inline-flex items-center gap-1 mr-1.5 hover:opacity-70 align-baseline"
                         >
-                          {t.postModal.cancel}
-                        </button>
+                          <span>{post.author.username}</span>
+                          {post.author.isVerified && <VerifiedBadgeIcon size={13} />}
+                        </Link>
+                        <RichCaption text={post.caption} />
+                        <div className="text-xs text-[var(--ig-secondary-text)] mt-1.5">
+                          {formatRelativeTime(post.createdAt, locale)}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {comments.length === 0 ? (
+                    <div className="text-center py-10 text-sm text-[var(--ig-secondary-text)]">
+                      {t.postModal.noComments}
+                    </div>
+                  ) : (
+                    comments.map((c) => (
+                      <div key={c.id} className="space-y-3">
+                        <div className="flex items-start gap-3 group">
+                          <Link
+                            href={`/${encodeURIComponent(c.author.username)}`}
+                            onClick={onClose}
+                          >
+                            <UserAvatar
+                              src={c.author.avatarUrl}
+                              alt={c.author.username}
+                              size={32}
+                            />
+                          </Link>
+                          <div className="flex-1 min-w-0 text-[15px] leading-[20px]">
+                            <div className="break-words">
+                              <Link
+                                href={`/${encodeURIComponent(c.author.username)}`}
+                                onClick={onClose}
+                                className="font-semibold inline-flex items-center gap-1 mr-1.5 hover:opacity-70 align-baseline"
+                              >
+                                <span>{c.author.username}</span>
+                                {c.author.isVerified && <VerifiedBadgeIcon size={13} />}
+                              </Link>
+                              <RichCaption text={c.content} />
+                            </div>
+                            <div className="flex items-center gap-3 mt-1.5 text-xs text-[var(--ig-secondary-text)]">
+                              <span>{formatRelativeTime(c.createdAt, locale)}</span>
+                              {c.likeCount > 0 && (
+                                <span className="font-semibold">
+                                  {c.likeCount === 1
+                                    ? t.postModal.likeOne
+                                    : fmt(t.postModal.likeMany, {
+                                      count: formatCount(c.likeCount, locale),
+                                    })}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReplyTarget({ id: c.id, username: c.author.username });
+                                  setCommentText(`@${c.author.username} `);
+                                }}
+                                className="font-semibold hover:text-[var(--ig-primary-text)]"
+                              >
+                                {t.postModal.reply}
+                              </button>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => toggleCommentLike(c.id, null)}
+                            className="pt-1 hover:opacity-60"
+                          >
+                            <HeartIcon size={12} active={c.isLiked} red={c.isLiked} />
+                          </button>
+                        </div>
+
+                        {c.replies && c.replies.length > 0 && (
+                          <div className="pl-11">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedReplies((prev) => ({ ...prev, [c.id]: !prev[c.id] }))
+                              }
+                              className="flex items-center gap-2 text-xs font-semibold text-[var(--ig-secondary-text)] mb-2"
+                            >
+                              <span className="w-6 h-px bg-[var(--ig-secondary-text)] inline-block" />
+                              {expandedReplies[c.id]
+                                ? t.postModal.hideReplies
+                                : fmt(t.postModal.viewReplies, { count: c.replies.length })}
+                            </button>
+
+                            {expandedReplies[c.id] && (
+                              <div className="space-y-3">
+                                {c.replies.map((r) => (
+                                  <div key={r.id} className="flex items-start gap-2.5">
+                                    <Link
+                                      href={`/${encodeURIComponent(r.author.username)}`}
+                                      onClick={onClose}
+                                    >
+                                      <UserAvatar
+                                        src={r.author.avatarUrl}
+                                        alt={r.author.username}
+                                        size={26}
+                                      />
+                                    </Link>
+                                    <div className="flex-1 min-w-0 text-[13px] leading-[17px]">
+                                      <Link
+                                        href={`/${encodeURIComponent(r.author.username)}`}
+                                        onClick={onClose}
+                                        className="font-semibold mr-1.5"
+                                      >
+                                        {r.author.username}
+                                      </Link>
+                                      <span>{r.content}</span>
+                                      <div className="flex items-center gap-3 mt-1 text-xs text-[var(--ig-secondary-text)]">
+                                        <span>{formatRelativeTime(r.createdAt, locale)}</span>
+                                        {r.likeCount > 0 && (
+                                          <span className="font-semibold">
+                                            {r.likeCount === 1
+                                              ? t.postModal.likeOne
+                                              : fmt(t.postModal.likeMany, {
+                                                count: formatCount(r.likeCount, locale),
+                                              })}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleCommentLike(r.id, c.id)}
+                                      className="pt-1 hover:opacity-60"
+                                    >
+                                      <HeartIcon size={12} active={r.isLiked} red={r.isLiked} />
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                <div className="border-t border-[var(--ig-separator)] px-4 pt-3 pb-2">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-4">
+                      <button type="button" onClick={togglePostLike} className="hover:opacity-60">
+                        <HeartIcon size={24} active={post.isLiked} red={post.isLiked} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => commentInputRef.current?.focus()}
+                        className="hover:opacity-60"
+                      >
+                        <CommentIcon size={24} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openShareModal(post)}
+                        className="hover:opacity-60"
+                      >
+                        <ShareIcon size={24} />
+                      </button>
+                    </div>
+                    <button type="button" onClick={toggleBookmark} className="hover:opacity-60">
+                      <BookmarkIcon size={24} active={post.isBookmarked} />
+                    </button>
+                  </div>
+
+                  {!post.hideLikeCount &&
+                    !(user?.hideLikeAndShareCounts && user?.id !== post.author.id) && (
+                      <div className="text-sm font-semibold mb-1">
+                        {post.likeCount === 1
+                          ? t.postModal.likeOne
+                          : fmt(t.postModal.likeMany, {
+                            count: formatCount(post.likeCount, locale),
+                          })}
                       </div>
                     )}
-                    <input
-                      ref={commentInputRef}
-                      type="text"
-                      name="modal-comment"
-                      value={commentText}
-                      onChange={(e) => setCommentText(e.target.value)}
-                      placeholder={t.postModal.addComment}
-                      className="w-full bg-transparent text-sm outline-none"
-                    />
+                  <div className="text-[11px] uppercase text-[var(--ig-secondary-text)]">
+                    {fmt(t.postModal.ago, { time: formatRelativeTime(post.createdAt, locale) })}
                   </div>
-                  <button
-                    type="submit"
-                    disabled={!commentText.trim() || submitting}
-                    className="text-sm font-semibold text-[var(--ig-link-text)] disabled:opacity-40"
+                </div>
+
+                {!post.disableComments && (
+                  <form
+                    onSubmit={submitComment}
+                    className="border-t border-[var(--ig-separator)] px-4 py-3 flex items-center gap-3"
                   >
-                    {t.postModal.post}
-                  </button>
-                </form>
-              )}
-            </div>
-          </>
-        )}
+                    <EmojiIcon size={22} className="text-[var(--ig-secondary-text)] shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      {replyTarget && (
+                        <div className="flex items-center justify-between text-xs text-[var(--ig-secondary-text)] mb-1">
+                          <span>
+                            {fmt(t.postModal.replyingTo, { username: replyTarget.username })}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setReplyTarget(null)}
+                            className="hover:text-[var(--ig-primary-text)]"
+                          >
+                            {t.postModal.cancel}
+                          </button>
+                        </div>
+                      )}
+                      <input
+                        ref={commentInputRef}
+                        type="text"
+                        name="modal-comment"
+                        value={commentText}
+                        onChange={(e) => setCommentText(e.target.value)}
+                        placeholder={t.postModal.addComment}
+                        className="w-full bg-transparent text-sm outline-none"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={!commentText.trim() || submitting}
+                      className="text-sm font-semibold text-[var(--ig-link-text)] disabled:opacity-40"
+                    >
+                      {t.postModal.post}
+                    </button>
+                  </form>
+                )}
+              </div>
+            </>
+          )}
         </div>
       </div>
     </>

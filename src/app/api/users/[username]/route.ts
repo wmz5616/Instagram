@@ -3,6 +3,7 @@ import { PostType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import { serializePosts, getActiveStoryUserMap } from "@/lib/serializers";
+import { getVisibleNoteForViewer } from "@/lib/notes";
 
 export async function GET(
   _req: Request,
@@ -23,6 +24,7 @@ export async function GET(
         avatarUrl: true,
         isVerified: true,
         isPrivate: true,
+        settingsJson: true,
         createdAt: true,
         _count: {
           select: {
@@ -40,7 +42,7 @@ export async function GET(
 
     const isSelf = currentUserId === user.id;
 
-    const [followRow, storyMap, userPostRows, savedRows, myFollowRows] = await Promise.all([
+    const [followRow, storyMap, userPostRows, savedRows, myFollowRows, activeNote] = await Promise.all([
       currentUserId && !isSelf
         ? prisma.follow.findUnique({
             where: {
@@ -70,6 +72,10 @@ export async function GET(
             select: { followingId: true },
           })
         : Promise.resolve([]),
+      getVisibleNoteForViewer({
+        viewerId: currentUserId,
+        targetUser: user,
+      }),
     ]);
 
     let mutualFollowers: { username: string; avatarUrl: string }[] = [];
@@ -118,6 +124,7 @@ export async function GET(
         followerCount: user._count.followers,
         followingCount: user._count.following,
         mutualFollowers,
+        activeNote,
       },
       posts,
       reels,

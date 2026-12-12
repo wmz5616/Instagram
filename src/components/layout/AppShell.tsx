@@ -36,10 +36,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // - Direct: 0 top / 0 bottom (full-height native inbox/chat, no bottom nav)
   // - All other routes: 0 top (each renders its own 44px header or full-bleed Reels/Explore) + 50px bottom nav
   const mobilePaddingClass = isHome
-    ? "pt-[44px] pb-[50px]"
+    ? "pt-[44px] pb-[49px]"
     : isDirect
-    ? "pt-0 pb-0"
-    : "pt-0 pb-[50px]";
+      ? "pt-0 pb-0"
+      : "pt-0 pb-[49px]";
 
   return (
     <div className="min-h-screen bg-[var(--ig-primary-bg)] text-[var(--ig-primary-text)]">
@@ -48,9 +48,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <MobileNav />
 
       <main
-        className={`min-h-screen ${mobilePaddingClass} md:pt-0 md:pb-0 ${
-          isRailDocked ? "md:ml-[72px]" : ""
-        }`}
+        className={`min-h-screen ${mobilePaddingClass} md:pt-0 md:pb-0 ${isRailDocked ? "md:ml-[72px]" : ""
+          }`}
       >
         {children}
       </main>

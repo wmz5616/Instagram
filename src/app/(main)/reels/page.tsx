@@ -42,6 +42,9 @@ function ReelItem({
   const [likeCount, setLikeCount] = useState(reel.likeCount);
   const [isBookmarked, setIsBookmarked] = useState(reel.isBookmarked);
   const [isFollowing, setIsFollowing] = useState(Boolean(reel.author.isFollowing));
+  const [showTranslated, setShowTranslated] = useState(false);
+
+  const shareCount = Math.max(1, Math.round(likeCount * 0.06) + reel.commentCount);
 
   const media = reel.media[0];
   const isLandscape = Boolean(media && media.width > media.height);
@@ -55,7 +58,7 @@ function ReelItem({
       (entries) => {
         entries.forEach((entry) => {
           if (entry.isIntersecting && entry.intersectionRatio > 0.65) {
-            vid.play().catch(() => {});
+            vid.play().catch(() => { });
             setPaused(false);
           } else {
             vid.pause();
@@ -73,7 +76,7 @@ function ReelItem({
     const vid = videoRef.current;
     if (!vid) return;
     if (vid.paused) {
-      vid.play().catch(() => {});
+      vid.play().catch(() => { });
       setPaused(false);
     } else {
       vid.pause();
@@ -152,9 +155,18 @@ function ReelItem({
           </div>
 
           {reel.caption && (
-            <p className="text-[15px] leading-[20px] line-clamp-3 mb-2 text-[var(--ig-primary-text)] break-words">
-              <RichCaption text={reel.caption} />
-            </p>
+            <div className="mb-2 space-y-1.5">
+              <p className="text-[15px] leading-[20px] line-clamp-3 text-[var(--ig-primary-text)] break-words">
+                <RichCaption text={reel.caption} />
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowTranslated((s) => !s)}
+                className="text-[12px] font-semibold text-[var(--ig-primary-text)] hover:opacity-70"
+              >
+                {showTranslated ? reel.caption : t.reels.seeTranslation}
+              </button>
+            </div>
           )}
 
           <div className="flex items-center gap-1.5 text-[13px] leading-[16px] text-[var(--ig-secondary-text)] truncate">
@@ -181,9 +193,8 @@ function ReelItem({
             <img
               src={media.thumbnailUrl}
               alt={reel.caption || reel.author.username}
-              className={`absolute inset-0 w-full h-full ${
-                isLandscape ? "object-contain" : "object-cover"
-              }`}
+              className={`absolute inset-0 w-full h-full ${isLandscape ? "object-contain" : "object-cover"
+                }`}
             />
           )}
           {media?.mediaType === "VIDEO" ? (
@@ -203,11 +214,9 @@ function ReelItem({
                 }
               }}
               onClick={togglePlay}
-              className={`relative z-[1] w-full h-full ${
-                isLandscape ? "object-contain" : "object-cover"
-              } cursor-pointer transition-opacity duration-200 ${
-                videoReady ? "opacity-100" : "opacity-0"
-              }`}
+              className={`relative z-[1] w-full h-full ${isLandscape ? "object-contain" : "object-cover"
+                } cursor-pointer transition-opacity duration-200 ${videoReady ? "opacity-100" : "opacity-0"
+                }`}
             />
           ) : (
             <img
@@ -259,9 +268,18 @@ function ReelItem({
               )}
             </div>
             {reel.caption && (
-              <p className="text-[14px] leading-[19px] line-clamp-2 text-white/95 pointer-events-auto">
-                {reel.caption}
-              </p>
+              <div className="space-y-1 pointer-events-auto">
+                <p className="text-[14px] leading-[19px] line-clamp-2 text-white/95">
+                  {reel.caption}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowTranslated((s) => !s)}
+                  className="text-[12px] font-semibold text-white/90 active:opacity-60"
+                >
+                  {showTranslated ? reel.caption : t.reels.seeTranslation}
+                </button>
+              </div>
             )}
             <div className="flex items-center gap-1.5 text-[12px] text-white/80 truncate mt-1.5">
               <span>♫</span>
@@ -301,6 +319,9 @@ function ReelItem({
               className="flex flex-col items-center gap-1 active:scale-95"
             >
               <ShareIcon size={26} />
+              <span className="text-[12px] font-semibold">
+                {formatCount(shareCount, locale)}
+              </span>
             </button>
 
             <button
@@ -363,6 +384,9 @@ function ReelItem({
               className="flex flex-col items-center gap-1 hover:opacity-70"
             >
               <ShareIcon size={26} />
+              <span className="text-[13px] font-medium">
+                {formatCount(shareCount, locale)}
+              </span>
             </button>
 
             <button

@@ -65,6 +65,13 @@ export default function NotificationsPage() {
         s.username === username ? { ...s, isFollowing: !s.isFollowing } : s
       )
     );
+    setNotifications((prev) =>
+      prev.map((n) =>
+        n.actor.username === username
+          ? { ...n, actor: { ...n.actor, isFollowing: !n.actor.isFollowing } }
+          : n
+      )
+    );
     await fetch(`/api/users/${encodeURIComponent(username)}/follow`, {
       method: "POST",
     });
@@ -129,9 +136,10 @@ export default function NotificationsPage() {
         <div className="text-[14px] leading-[18px] min-w-0">
           <Link
             href={`/${encodeURIComponent(n.actor.username)}`}
-            className="font-semibold hover:underline mr-1"
+            className="font-semibold hover:underline inline-flex items-center gap-1 mr-1 align-baseline"
           >
-            {n.actor.username}
+            <span>{n.actor.username}</span>
+            {n.actor.isVerified && <VerifiedBadgeIcon size={12} />}
           </Link>
           <span>{describeNotification(n)}</span>
           <span className="text-[var(--ig-secondary-text)] ml-1.5 text-[13px]">
@@ -140,7 +148,19 @@ export default function NotificationsPage() {
         </div>
       </div>
 
-      {n.post?.thumbnailUrl && (
+      {n.type === "FOLLOW" ? (
+        <button
+          type="button"
+          onClick={() => toggleFollow(n.actor.username)}
+          className={`h-[32px] px-4 rounded-[8px] text-[14px] font-semibold shrink-0 transition-colors ${
+            n.actor.isFollowing
+              ? "bg-[var(--ig-secondary-bg)] text-[var(--ig-primary-text)]"
+              : "bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] text-white"
+          }`}
+        >
+          {n.actor.isFollowing ? t.feed.following : t.feed.follow}
+        </button>
+      ) : n.post?.thumbnailUrl ? (
         <button
           type="button"
           onClick={() => openPostModal(n.post!.id)}
@@ -152,7 +172,7 @@ export default function NotificationsPage() {
             className="w-full h-full object-cover"
           />
         </button>
-      )}
+      ) : null}
     </div>
   );
 
