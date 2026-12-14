@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
+import { readJsonBody, handlePrismaRouteError } from "@/lib/security";
 
 const blockSchema = z.object({
-  userId: z.string().min(1),
+  userId: z.string().min(1).max(64),
 });
 
 export async function GET(req: Request) {
@@ -70,8 +71,7 @@ export async function GET(req: Request) {
       candidates,
     });
   } catch (err) {
-    console.error("GET /api/users/blocked error:", err);
-    return NextResponse.json({ error: "Failed to load blocked accounts" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to load blocked accounts");
   }
 }
 
@@ -82,30 +82,57 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const parsed = blockSchema.safeParse(body);
     if (!parsed.success || parsed.data.userId === currentUserId) {
       return NextResponse.json({ error: "Invalid userId" }, { status: 400 });
     }
 
-    await prisma.blockedUser.upsert({
-      where: {
-        blockerId_blockedId: {
-          blockerId: currentUserId,
-          blockedId: parsed.data.userId,
-        },
-      },
-      update: {},
-      create: {
-        blockerId: currentUserId,
-        blockedId: parsed.data.userId,
-      },
+    const targetId = parsed.data.userId;
+    const targetExists = await prisma.user.findUnique({
+      where: { id: targetId },
+      select: { id: true },
     });
+    if (!targetExists) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    // Blocking atomically severs bidirectional follows and close-friends relationships
+    await prisma.$transaction([
+      prisma.blockedUser.upsert({
+        where: {
+          blockerId_blockedId: {
+            blockerId: currentUserId,
+            blockedId: targetId,
+          },
+        },
+        update: {},
+        create: {
+          blockerId: currentUserId,
+          blockedId: targetId,
+        },
+      }),
+      prisma.follow.deleteMany({
+        where: {
+          OR: [
+            { followerId: currentUserId, followingId: targetId },
+            { followerId: targetId, followingId: currentUserId },
+          ],
+        },
+      }),
+      prisma.closeFriend.deleteMany({
+        where: {
+          OR: [
+            { userId: currentUserId, friendId: targetId },
+            { userId: targetId, friendId: currentUserId },
+          ],
+        },
+      }),
+    ]);
 
     return NextResponse.json({ blocked: true });
   } catch (err) {
-    console.error("POST /api/users/blocked error:", err);
-    return NextResponse.json({ error: "Failed to block user" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to block user");
   }
 }
 
@@ -131,7 +158,6 @@ export async function DELETE(req: Request) {
 
     return NextResponse.json({ blocked: false });
   } catch (err) {
-    console.error("DELETE /api/users/blocked error:", err);
-    return NextResponse.json({ error: "Failed to unblock user" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to unblock user");
   }
 }

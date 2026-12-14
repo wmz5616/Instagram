@@ -21,16 +21,20 @@ export function NotFoundView({
   showMobileHeader = true,
 }: NotFoundViewProps) {
   const router = useRouter();
-  const { t } = useApp();
+  const { isIOS, t } = useApp();
 
   const heading = title || t.profile.notFoundTitle;
   const desc = description || t.profile.notFoundDesc;
   const backText = backLabel || t.profile.backHome;
 
   return (
-    <div className="min-h-[calc(100dvh-50px)] md:min-h-screen w-full md:pl-[72px] flex flex-col justify-between bg-[var(--ig-primary-bg)] text-[var(--ig-primary-text)]">
+    <div
+      className={`${
+        isIOS ? "min-h-[calc(100dvh-88px)]" : "min-h-[calc(100dvh-50px)]"
+      } md:min-h-screen w-full flex flex-col justify-between bg-[var(--ig-primary-bg)] text-[var(--ig-primary-text)]`}
+    >
       {showMobileHeader && (
-        <header className="md:hidden sticky top-0 z-20 h-[44px] px-4 bg-[var(--ig-primary-bg)] border-b border-[var(--ig-separator)] flex items-center justify-between">
+        <header className="md:hidden sticky top-0 z-20 min-h-[44px] ios-safe-pt px-4 bg-[var(--ig-primary-bg)] border-b border-[var(--ig-separator)] flex items-center justify-between">
           <button
             type="button"
             onClick={() => router.back()}

@@ -10,6 +10,8 @@ import { AccountSwitcherModal } from "@/components/common/AccountSwitcherModal";
 import { NoteComposerModal } from "@/components/direct/NoteComposerModal";
 import { NotFoundView } from "@/components/common/NotFoundView";
 import { SettingsFooter } from "@/components/settings/SettingsFooter";
+import { StoryViewer } from "@/components/stories/StoryViewer";
+import { useModalEffect } from "@/hooks/useModalEffect";
 import {
   VerifiedBadgeIcon,
   SettingsGearIcon,
@@ -29,7 +31,21 @@ import {
 } from "@/components/icons/InstagramIcons";
 import { SettingsBackChevronIcon } from "@/components/icons/SettingsIcons";
 import { formatCount } from "@/lib/format";
-import type { PostDTO, UserSummary, UserNoteDTO } from "@/types/instagram";
+import type { PostDTO, UserSummary, UserNoteDTO, StoryGroupDTO } from "@/types/instagram";
+
+function getSafeExternalUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || /^(javascript|data|vbscript|file):/i.test(trimmed)) return null;
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
 
 interface ProfileData {
   id: string;
@@ -55,7 +71,7 @@ function ProfileContent() {
   const params = useParams<{ username: string }>();
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { user, openPostModal, openCreateModal, feedVersion, t, locale } = useApp();
+  const { user, isIOS, openPostModal, openCreateModal, feedVersion, t, locale } = useApp();
 
   const username = decodeURIComponent(params.username || "");
   const initialTab = searchParams.get("tab") === "saved" ? "saved" : "posts";
@@ -76,6 +92,26 @@ function ProfileContent() {
   const [myNote, setMyNote] = useState<UserNoteDTO | null>(null);
   const [noteModalOpen, setNoteModalOpen] = useState(false);
   const [viewingPeerNote, setViewingPeerNote] = useState<UserNoteDTO | null>(null);
+  const [storyGroups, setStoryGroups] = useState<StoryGroupDTO[] | null>(null);
+
+  useModalEffect(Boolean(connType), () => setConnType(null));
+
+  const openProfileStory = async () => {
+    if (!profile?.hasActiveStory) return;
+    try {
+      const res = await fetch("/api/stories", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const matched = ((data.groups || []) as StoryGroupDTO[]).filter(
+        (g) => g.user.id === profile.id
+      );
+      if (matched.length > 0) {
+        setStoryGroups(matched);
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     if (!user) {
@@ -219,13 +255,13 @@ function ProfileContent() {
 
   if (loading) {
     return (
-      <div className="max-w-[1060px] mx-auto px-5 py-10">
-        <div className="max-w-[680px] mx-auto flex items-center gap-10 mb-10">
-          <div className="w-[150px] h-[150px] rounded-full ig-skeleton shrink-0" />
-          <div className="flex-1 space-y-4">
-            <div className="w-48 h-6 rounded ig-skeleton" />
-            <div className="w-64 h-4 rounded ig-skeleton" />
-            <div className="w-80 h-4 rounded ig-skeleton" />
+      <div className="max-w-[1060px] mx-auto px-4 md:px-5 py-6 md:py-10">
+        <div className="max-w-[680px] mx-auto flex items-center gap-5 md:gap-10 mb-8 md:mb-10">
+          <div className="w-20 h-20 md:w-[150px] md:h-[150px] rounded-full ig-skeleton shrink-0" />
+          <div className="flex-1 min-w-0 space-y-3 md:space-y-4">
+            <div className="w-full max-w-[192px] h-5 md:h-6 rounded ig-skeleton" />
+            <div className="w-full max-w-[256px] h-4 rounded ig-skeleton" />
+            <div className="w-full max-w-[320px] h-4 rounded ig-skeleton" />
           </div>
         </div>
         <div className="grid grid-cols-3 lg:grid-cols-4 gap-[2px] rounded-t-[12px] overflow-hidden">
@@ -253,7 +289,7 @@ function ProfileContent() {
   return (
     <div className="max-w-[1440px] mx-auto px-0 md:px-6 pt-0 md:pt-8 pb-8 md:pb-24">
       {/* Official 44px Mobile Profile Top Bar */}
-      <div className="md:hidden sticky top-0 z-20 h-[44px] px-4 bg-[var(--ig-primary-bg)] flex items-center justify-between">
+      <div className="md:hidden sticky top-0 z-20 min-h-[44px] ios-safe-pt px-4 bg-[var(--ig-primary-bg)] flex items-center justify-between">
         {profile.isSelf ? (
           <>
             <Link
@@ -310,11 +346,13 @@ function ProfileContent() {
                   setViewingPeerNote(null);
                   setNoteModalOpen(true);
                 }}
-                className={`absolute -top-2 left-1/2 -translate-x-1/2 max-w-[104px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[11px] px-2.5 py-1 rounded-[12px] shadow-md truncate z-10 cursor-pointer hover:scale-105 transition-transform ${
+                className={`absolute -top-2 left-1/2 -translate-x-1/2 max-w-[104px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[11px] px-2.5 py-1 rounded-[12px] shadow-md overflow-visible z-10 cursor-pointer hover:scale-105 transition-transform ${
                   myNote ? "text-[var(--ig-primary-text)] font-medium" : "text-[var(--ig-secondary-text)]"
                 }`}
               >
-                {myNote ? myNote.text : t.profile.noteBubble}
+                <span className="block truncate">
+                  {myNote ? myNote.text : t.profile.noteBubble}
+                </span>
                 <span className="absolute -bottom-1 left-3.5 w-2 h-2 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
                 <span className="absolute -bottom-2 left-5 w-1.5 h-1.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
               </button>
@@ -325,9 +363,9 @@ function ProfileContent() {
                   setViewingPeerNote(profile.activeNote || null);
                   setNoteModalOpen(true);
                 }}
-                className="absolute -top-2 left-1/2 -translate-x-1/2 max-w-[110px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[11px] text-[var(--ig-primary-text)] font-medium px-2.5 py-1 rounded-[12px] shadow-md truncate z-10 cursor-pointer hover:scale-105 transition-transform"
+                className="absolute -top-2 left-1/2 -translate-x-1/2 max-w-[110px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[11px] text-[var(--ig-primary-text)] font-medium px-2.5 py-1 rounded-[12px] shadow-md overflow-visible z-10 cursor-pointer hover:scale-105 transition-transform"
               >
-                {profile.activeNote.text}
+                <span className="block truncate">{profile.activeNote.text}</span>
                 <span className="absolute -bottom-1 left-3.5 w-2 h-2 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
                 <span className="absolute -bottom-2 left-5 w-1.5 h-1.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
               </button>
@@ -346,6 +384,7 @@ function ProfileContent() {
                 size={77}
                 hasStory={profile.hasActiveStory}
                 hasUnreadStory={profile.hasUnreadStory}
+                onClick={profile.hasActiveStory ? openProfileStory : undefined}
               />
             </div>
           </div>
@@ -408,20 +447,19 @@ function ProfileContent() {
             <p className="whitespace-pre-line break-words">{profile.bio}</p>
           )}
           <div className="flex flex-wrap items-center gap-3 pt-0.5">
-            {profile.website && (
-              <a
-                href={
-                  profile.website.startsWith("http")
-                    ? profile.website
-                    : `https://${profile.website}`
-                }
-                target="_blank"
-                rel="noreferrer"
-                className="font-semibold text-[var(--ig-link-text)] hover:underline"
-              >
-                {profile.website.replace(/^https?:\/\//, "")}
-              </a>
-            )}
+            {(() => {
+              const safeUrl = getSafeExternalUrl(profile.website);
+              return safeUrl ? (
+                <a
+                  href={safeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-[var(--ig-link-text)] hover:underline"
+                >
+                  {profile.website!.replace(/^https?:\/\//i, "")}
+                </a>
+              ) : null;
+            })()}
             <a
               href="https://www.threads.net"
               target="_blank"
@@ -524,7 +562,7 @@ function ProfileContent() {
                 </span>
               </span>
               <span className="text-[12px] font-medium text-[var(--ig-primary-text)]">
-                {locale === "zh-CN" ? "新建" : locale === "zh-TW" ? "新增" : "New"}
+                {t.profile.newHighlight}
               </span>
             </button>
           </div>
@@ -542,11 +580,13 @@ function ProfileContent() {
                   setViewingPeerNote(null);
                   setNoteModalOpen(true);
                 }}
-                className={`absolute -top-2 left-1/2 -translate-x-1/2 max-w-[144px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[12px] px-3 py-1.5 rounded-[14px] shadow-md truncate z-10 cursor-pointer hover:scale-105 transition-transform ${
+                className={`absolute -top-2 left-1/2 -translate-x-1/2 max-w-[144px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[12px] px-3 py-1.5 rounded-[14px] shadow-md overflow-visible z-10 cursor-pointer hover:scale-105 transition-transform ${
                   myNote ? "text-[var(--ig-primary-text)] font-medium" : "text-[var(--ig-secondary-text)]"
                 }`}
               >
-                {myNote ? myNote.text : t.profile.noteBubble}
+                <span className="block truncate">
+                  {myNote ? myNote.text : t.profile.noteBubble}
+                </span>
                 <span className="absolute -bottom-1 left-4 w-2.5 h-2.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
                 <span className="absolute -bottom-2.5 left-6 w-1.5 h-1.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
               </button>
@@ -557,9 +597,9 @@ function ProfileContent() {
                   setViewingPeerNote(profile.activeNote || null);
                   setNoteModalOpen(true);
                 }}
-                className="absolute -top-2 left-1/2 -translate-x-1/2 max-w-[144px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[12px] text-[var(--ig-primary-text)] font-medium px-3 py-1.5 rounded-[14px] shadow-md truncate z-10 cursor-pointer hover:scale-105 transition-transform"
+                className="absolute -top-2 left-1/2 -translate-x-1/2 max-w-[144px] bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)] text-[12px] text-[var(--ig-primary-text)] font-medium px-3 py-1.5 rounded-[14px] shadow-md overflow-visible z-10 cursor-pointer hover:scale-105 transition-transform"
               >
-                {profile.activeNote.text}
+                <span className="block truncate">{profile.activeNote.text}</span>
                 <span className="absolute -bottom-1 left-4 w-2.5 h-2.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
                 <span className="absolute -bottom-2.5 left-6 w-1.5 h-1.5 rounded-full bg-[var(--ig-elevated-bg)] border border-[var(--ig-subtle-border)]" />
               </button>
@@ -578,6 +618,7 @@ function ProfileContent() {
                 size={150}
                 hasStory={profile.hasActiveStory}
                 hasUnreadStory={profile.hasUnreadStory}
+                onClick={profile.hasActiveStory ? openProfileStory : undefined}
               />
             </div>
           </div>
@@ -647,20 +688,19 @@ function ProfileContent() {
                 <p className="whitespace-pre-line break-words">{profile.bio}</p>
               )}
               <div className="flex flex-wrap items-center gap-3 pt-0.5">
-                {profile.website && (
-                  <a
-                    href={
-                      profile.website.startsWith("http")
-                        ? profile.website
-                        : `https://${profile.website}`
-                    }
-                    target="_blank"
-                    rel="noreferrer"
-                    className="font-semibold text-[var(--ig-link-text)] hover:underline"
-                  >
-                    {profile.website.replace(/^https?:\/\//, "")}
-                  </a>
-                )}
+                {(() => {
+                  const safeUrl = getSafeExternalUrl(profile.website);
+                  return safeUrl ? (
+                    <a
+                      href={safeUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-[var(--ig-link-text)] hover:underline"
+                    >
+                      {profile.website!.replace(/^https?:\/\//i, "")}
+                    </a>
+                  ) : null;
+                })()}
                 <a
                   href="https://www.threads.net"
                   target="_blank"
@@ -735,7 +775,7 @@ function ProfileContent() {
               <button
                 type="button"
                 onClick={openMessage}
-                className="flex-1 h-[44px] rounded-[12px] bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] flex items-center justify-center text-[14px] font-semibold transition-colors"
+                className="flex-1 h-[44px] rounded-[12px] bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] flex items-center justify-center text-[15px] font-semibold transition-colors"
               >
                 {t.profile.message}
               </button>
@@ -764,7 +804,7 @@ function ProfileContent() {
                 </span>
               </span>
               <span className="text-[12px] font-semibold text-[var(--ig-primary-text)]">
-                {locale === "zh-CN" ? "新建" : locale === "zh-TW" ? "新增" : "New"}
+                {t.profile.newHighlight}
               </span>
             </button>
           </div>
@@ -939,12 +979,12 @@ function ProfileContent() {
                     hasUnreadStory={u.hasUnreadStory}
                   />
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1 font-semibold text-[14px] leading-[18px] truncate">
+                    <div className="flex items-center gap-1 font-semibold text-[14px] leading-[20px] truncate">
                       <span className="truncate">{u.username}</span>
                       {u.isVerified && <VerifiedBadgeIcon size={13} className="shrink-0" />}
                     </div>
                     {u.fullName && (
-                      <div className="text-[14px] leading-[18px] text-[var(--ig-secondary-text)] truncate">
+                      <div className="text-[14px] leading-[20px] text-[var(--ig-secondary-text)] truncate">
                         {u.fullName}
                       </div>
                     )}
@@ -970,8 +1010,8 @@ function ProfileContent() {
 
         return (
           <>
-            {/* Official 2026 Mobile Full-Screen Connections Page (< md, sits above 50px bottom nav) */}
-            <div className="md:hidden fixed inset-x-0 top-0 bottom-[50px] z-40 bg-[var(--ig-primary-bg)] text-[var(--ig-primary-text)] flex flex-col">
+            {/* Official 2026 Mobile Full-Screen Connections Page (< md, full-bleed inset-0 so nothing peeks behind floating iOS glass nav) */}
+            <div className="md:hidden fixed inset-0 z-[35] bg-[var(--ig-primary-bg)] text-[var(--ig-primary-text)] flex flex-col ios-safe-pt">
               {/* Official 44px Top Bar: `<` | centered `关注`/`粉丝` | empty right spacer */}
               <header className="h-[44px] px-4 flex items-center justify-between shrink-0 bg-[var(--ig-primary-bg)]">
                 <button
@@ -982,7 +1022,7 @@ function ProfileContent() {
                 >
                   <SettingsBackChevronIcon size={24} />
                 </button>
-                <h1 className="text-[17px] leading-[18px] font-semibold text-[var(--ig-primary-text)]">
+                <h1 className="text-[17px] leading-[22px] font-semibold text-[var(--ig-primary-text)]">
                   {connTitle}
                 </h1>
                 <span className="w-8" aria-hidden="true" />
@@ -1016,8 +1056,12 @@ function ProfileContent() {
                 </div>
               </div>
 
-              {/* Scrollable User List */}
-              <div className="flex-1 overflow-y-auto pb-3">
+              {/* Scrollable User List with bottom clearance for floating iOS glass nav or 49px web dock */}
+              <div
+                className={`flex-1 overflow-y-auto ${
+                  isIOS ? "pb-[calc(92px+env(safe-area-inset-bottom,0px))]" : "pb-[58px]"
+                }`}
+              >
                 {renderUserList()}
               </div>
             </div>
@@ -1094,6 +1138,16 @@ function ProfileContent() {
         }}
         onReplyToPeerNote={handleReplyPeerNote}
       />
+      {storyGroups && (
+        <StoryViewer
+          groups={storyGroups}
+          initialGroupIndex={0}
+          onClose={() => setStoryGroups(null)}
+          onStoryUpdated={() => {
+            setProfile((p) => (p ? { ...p, hasUnreadStory: false } : null));
+          }}
+        />
+      )}
     </div>
   );
 }

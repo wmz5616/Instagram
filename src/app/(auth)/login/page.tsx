@@ -15,6 +15,7 @@ import {
 } from "@/components/icons/InstagramIcons";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import { LanguageSelect } from "@/components/common/LanguageSelect";
+import { useModalEffect } from "@/hooks/useModalEffect";
 import type { UserSummary } from "@/types/instagram";
 
 export default function LoginPage() {
@@ -26,6 +27,8 @@ export default function LoginPage() {
   const [loadedAccounts, setLoadedAccounts] = useState(false);
   const [mode, setMode] = useState<"saved" | "form">("saved");
   const [manageOpen, setManageOpen] = useState(false);
+
+  useModalEffect(manageOpen, () => setManageOpen(false));
 
   const [showcase, setShowcase] = useState<{
     cards: string[];
@@ -154,8 +157,12 @@ export default function LoginPage() {
                 {t.auth.heroHighlight}
               </span>
               <span>{t.auth.heroSuffix}</span>
-              <br />
-              <span>{t.auth.heroLine2}</span>
+              {t.auth.heroLine2 && (
+                <>
+                  <br />
+                  <span>{t.auth.heroLine2}</span>
+                </>
+              )}
             </h1>
 
             {/* 3-Card Fanned Stories Composition (dynamically randomized from DB on every refresh) */}
@@ -221,7 +228,7 @@ export default function LoginPage() {
 
               {/* Floating Circular Story Avatar Ring (Bottom-Right) */}
               <div className="absolute right-2 bottom-16 z-20 w-[56px] h-[56px] rounded-full p-[2.5px] bg-gradient-to-tr from-[#FFD600] via-[#FF0169] to-[#D300C5] shadow-xl">
-                <div className="w-full h-full rounded-full overflow-hidden border-2 border-[#0C1014] bg-[#161b22]">
+                <div className="w-full h-full rounded-full overflow-hidden border-2 border-[var(--ig-primary-bg)] bg-[var(--ig-secondary-bg)]">
                   {showcase.badgeAvatar && (
                     <img
                       src={showcase.badgeAvatar}
@@ -302,10 +309,11 @@ export default function LoginPage() {
                 disabled={submitting}
                 className="group relative w-[164px] h-[164px] rounded-full overflow-hidden ring-1 ring-[var(--ig-subtle-border)] shadow-lg transition-transform active:scale-[0.98]"
               >
-                <img
+                <UserAvatar
                   src={activeAccount.avatarUrl}
                   alt={activeAccount.username}
-                  className="w-full h-full object-cover"
+                  size={164}
+                  className="!border-0"
                 />
               </button>
 
@@ -346,7 +354,7 @@ export default function LoginPage() {
               {/* Outlined Pill CTA: 创建新账户 / Create new account */}
               <Link
                 href="/register"
-                className="w-full h-[44px] rounded-full mt-8 border border-[#3B6B9E] text-[#4CA2FF] hover:bg-[#4CA2FF]/10 text-[15px] font-semibold flex items-center justify-center transition-colors"
+                className="w-full h-[44px] rounded-full mt-8 border border-[var(--ig-primary-button)] text-[var(--ig-link-text)] hover:bg-[var(--ig-primary-button)]/10 text-[15px] font-semibold flex items-center justify-center transition-colors"
               >
                 {t.auth.createNewAccount}
               </Link>
@@ -442,7 +450,7 @@ export default function LoginPage() {
 
               <Link
                 href="/register"
-                className="w-full h-[44px] rounded-full mt-10 border border-[#3B6B9E] text-[#4CA2FF] hover:bg-[#4CA2FF]/10 text-[15px] font-semibold flex items-center justify-center transition-colors"
+                className="w-full h-[44px] rounded-full mt-10 border border-[var(--ig-primary-button)] text-[var(--ig-link-text)] hover:bg-[var(--ig-primary-button)]/10 text-[15px] font-semibold flex items-center justify-center transition-colors"
               >
                 {t.auth.createNewAccount}
               </Link>

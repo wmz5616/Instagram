@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { useApp } from "@/context/AppContext";
-import { LOCALE_OPTIONS, type Locale } from "@/i18n";
+import { LOCALE_OPTIONS } from "@/i18n";
 import { findOfficialLanguage } from "@/lib/settings-catalog";
 import { SettingsDownChevronIcon, SettingsCheckIcon } from "@/components/icons/SettingsIcons";
 
@@ -16,7 +16,7 @@ export function LanguageSelect({
   className?: string;
   placement?: "up" | "down";
 }) {
-  const { locale, languageCode, setLanguageCode, setLocale } = useApp();
+  const { locale, languageCode, setLanguageCode } = useApp();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -74,7 +74,6 @@ export function LanguageSelect({
                 aria-selected={active}
                 onClick={() => {
                   setLanguageCode(opt.code);
-                  setLocale(opt.code as Locale);
                   setOpen(false);
                 }}
                 className="flex items-center justify-between w-full px-3.5 py-2 text-left text-[13px] text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-bg)] transition-colors"

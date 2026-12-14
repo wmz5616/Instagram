@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import { useApp } from "@/context/AppContext";
+import { useModalEffect } from "@/hooks/useModalEffect";
 import { CloseIcon, ChevronLeftIcon } from "@/components/icons/InstagramIcons";
 import type { UserSettingsData } from "@/types/instagram";
 
@@ -11,7 +13,7 @@ interface ReportProblemModalProps {
 }
 
 export function ReportProblemModal({ open, onClose }: ReportProblemModalProps) {
-  const { user, refreshMe, t, locale } = useApp();
+  const { user, refreshMe, t } = useApp();
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [includeDiagnostics, setIncludeDiagnostics] = useState(true);
   const [text, setText] = useState("");
@@ -27,18 +29,9 @@ export function ReportProblemModal({ open, onClose }: ReportProblemModalProps) {
     }
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  useModalEffect(open, onClose);
 
   if (!open) return null;
-
-  const isZh = locale === "zh-CN" || locale === "zh-TW";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,7 +74,7 @@ export function ReportProblemModal({ open, onClose }: ReportProblemModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] bg-[var(--ig-overlay)] flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
@@ -110,28 +103,26 @@ export function ReportProblemModal({ open, onClose }: ReportProblemModalProps) {
             </button>
           )}
           <h3 className="text-[16px] font-bold">
-            {step === 1
-              ? isZh
-                ? "向 Instagram 提供反馈"
-                : "Give feedback to Instagram"
-              : t.more.reportProblem}
+            {step === 1 ? t.reportModal.feedbackTitle : t.more.reportProblem}
           </h3>
         </div>
 
         {step === 1 ? (
           <div className="px-6 pt-2 pb-6 space-y-4">
             <p className="text-[14px] leading-[20px] text-[var(--ig-primary-text)]">
-              <strong className="font-semibold">Looking for support?</strong> Check out our{" "}
-              <a
+              <strong className="font-semibold">{t.reportModal.lookingForSupport}</strong>{" "}
+              {t.reportModal.helpCenterIntroPrefix}
+              <Link
                 href="/settings/help"
+                onClick={onClose}
                 className="text-[var(--ig-link-text)] hover:underline"
               >
-                Help Center
-              </a>{" "}
-              for quick answers and AI assistance — the solution you need is just a click away.
+                {t.reportModal.helpCenterLink}
+              </Link>
+              {t.reportModal.helpCenterIntroSuffix}
             </p>
             <p className="text-[14px] leading-[20px] text-[var(--ig-primary-text)]">
-              If you&apos;re looking for help with specific products, please navigate to{" "}
+              {t.reportModal.specificProductsPrefix}
               <a
                 href="https://www.facebook.com/help"
                 target="_blank"
@@ -157,13 +148,11 @@ export function ReportProblemModal({ open, onClose }: ReportProblemModalProps) {
                 className="text-[var(--ig-link-text)] hover:underline"
               >
                 WhatsApp
-              </a>{" "}
-              to get help.
+              </a>
+              {t.reportModal.specificProductsSuffix}
             </p>
             <p className="text-[14px] leading-[20px] text-[var(--ig-secondary-text)]">
-              {isZh
-                ? "如果仍无法解决问题，请提交漏洞报告。我们很乐意提供帮助！"
-                : "If you still can't resolve the issue, please submit a bug report. We're happy to help!"}
+              {t.reportModal.bugReportHint}
             </p>
 
             <div className="pt-2 space-y-3">
@@ -172,7 +161,7 @@ export function ReportProblemModal({ open, onClose }: ReportProblemModalProps) {
                 onClick={() => setStep(2)}
                 className="w-full h-[44px] rounded-[12px] bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] text-white text-[15px] font-semibold transition-colors"
               >
-                Continue to report
+                {t.reportModal.continueToReport}
               </button>
               <button
                 type="button"
@@ -186,14 +175,10 @@ export function ReportProblemModal({ open, onClose }: ReportProblemModalProps) {
         ) : step === 2 ? (
           <div className="px-6 pt-2 pb-6 space-y-4">
             <h4 className="text-[16px] font-semibold text-[var(--ig-primary-text)]">
-              {isZh
-                ? "是否在报告中包含完整日志和诊断信息？"
-                : "Include complete logs and diagnostics in your report?"}
+              {t.reportModal.diagnosticsHeading}
             </h4>
             <p className="text-[14px] leading-[20px] text-[var(--ig-secondary-text)]">
-              {isZh
-                ? "你的设备、账户和当前应用状态的相关信息将自动包含在此报告中，以帮助我们更快定位并修复问题。"
-                : "Information about your device, account, and this app related to the issue will be automatically included in this report to help us understand and fix it."}
+              {t.reportModal.diagnosticsDesc}
             </p>
 
             <div className="pt-2 space-y-2.5">
@@ -205,7 +190,7 @@ export function ReportProblemModal({ open, onClose }: ReportProblemModalProps) {
                 }}
                 className="w-full h-[44px] rounded-[12px] bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] text-white text-[15px] font-semibold transition-colors"
               >
-                {isZh ? "包含并继续" : "Include and continue"}
+                {t.reportModal.includeAndContinue}
               </button>
               <button
                 type="button"
@@ -215,7 +200,7 @@ export function ReportProblemModal({ open, onClose }: ReportProblemModalProps) {
                 }}
                 className="w-full h-[44px] rounded-[12px] bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] text-[var(--ig-primary-text)] text-[15px] font-semibold transition-colors"
               >
-                {isZh ? "不包含并继续" : "Don't include and continue"}
+                {t.reportModal.excludeAndContinue}
               </button>
             </div>
           </div>

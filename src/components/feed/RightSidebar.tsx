@@ -68,11 +68,11 @@ export function RightSidebar() {
           >
             <UserAvatar src={user.avatarUrl} alt={user.username} size={44} />
             <div className="min-w-0">
-              <div className="flex items-center gap-1 font-semibold text-[15px] leading-[18px] truncate">
+              <div className="flex items-center gap-1 font-semibold text-[15px] leading-[20px] truncate">
                 <span className="truncate">{user.username}</span>
                 {user.isVerified && <VerifiedBadgeIcon size={14} />}
               </div>
-              <div className="text-[15px] text-[var(--ig-secondary-text)] leading-[18px] truncate">
+              <div className="text-[15px] text-[var(--ig-secondary-text)] leading-[20px] truncate">
                 {user.fullName}
               </div>
             </div>
@@ -130,11 +130,11 @@ export function RightSidebar() {
                 >
                   <UserAvatar src={s.avatarUrl} alt={s.username} size={44} />
                   <div className="min-w-0">
-                    <div className="flex items-center gap-1 text-[15px] font-semibold leading-[18px] truncate">
+                    <div className="flex items-center gap-1 text-[15px] font-semibold leading-[20px] truncate">
                       <span className="truncate">{s.username}</span>
                       {s.isVerified && <VerifiedBadgeIcon size={14} />}
                     </div>
-                    <div className="flex items-center gap-1.5 text-[13px] leading-[16px] text-[var(--ig-secondary-text)] truncate mt-0.5">
+                    <div className="flex items-center gap-1.5 text-[13px] leading-[18px] text-[var(--ig-secondary-text)] truncate mt-0.5">
                       {s.mutualAvatars && s.mutualAvatars.length > 0 && (
                         <span className="flex items-center -space-x-1 shrink-0">
                           {s.mutualAvatars.slice(0, 2).map((av, idx) => (

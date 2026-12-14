@@ -3,13 +3,20 @@ import { z } from "zod";
 import { MediaType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
-import type { StoryGroupDTO } from "@/types/instagram";
+import {
+  getBidirectionalBlockedIds,
+  handlePrismaRouteError,
+  isSafeBgGradient,
+  isSafeMediaUrl,
+  readJsonBody,
+} from "@/lib/security";
+import type { StoryGroupDTO, UserSettingsData } from "@/types/instagram";
 
 const createStorySchema = z.object({
-  mediaUrl: z.string().min(1),
+  mediaUrl: z.string().min(1).max(500),
   mediaType: z.enum(["IMAGE", "VIDEO"]).default("IMAGE"),
   caption: z.string().max(300).optional(),
-  bgGradient: z.string().max(150).optional(),
+  bgGradient: z.string().max(240).optional(),
 });
 
 export async function GET() {
@@ -17,21 +24,34 @@ export async function GET() {
     const currentUserId = await getCurrentUserId();
     const now = new Date();
 
-    let authorFilter: { in: string[] } | undefined;
+    const blockedSet = await getBidirectionalBlockedIds(currentUserId);
+    const blockedIds = Array.from(blockedSet);
+
+    let authorWhere: Record<string, unknown> = {
+      author: { isPrivate: false },
+    };
     if (currentUserId) {
       const follows = await prisma.follow.findMany({
         where: { followerId: currentUserId },
         select: { followingId: true },
       });
+      const allowedFollowIds = [currentUserId, ...follows.map((f) => f.followingId)].filter(
+        (id) => !blockedSet.has(id)
+      );
       if (follows.length > 0) {
-        authorFilter = { in: [currentUserId, ...follows.map((f) => f.followingId)] };
+        authorWhere = { authorId: { in: allowedFollowIds } };
+      } else {
+        authorWhere = {
+          ...(blockedIds.length > 0 ? { authorId: { notIn: blockedIds } } : {}),
+          OR: [{ author: { isPrivate: false } }, { authorId: currentUserId }],
+        };
       }
     }
 
     const stories = await prisma.story.findMany({
       where: {
         expiresAt: { gt: now },
-        ...(authorFilter ? { authorId: authorFilter } : {}),
+        ...authorWhere,
       },
       orderBy: { createdAt: "asc" },
       include: {
@@ -42,6 +62,7 @@ export async function GET() {
             fullName: true,
             avatarUrl: true,
             isVerified: true,
+            settingsJson: true,
           },
         },
         _count: { select: { views: true } },
@@ -56,6 +77,16 @@ export async function GET() {
 
     const groupMap = new Map<string, StoryGroupDTO>();
     for (const s of stories) {
+      if (currentUserId && s.authorId !== currentUserId) {
+        const authorSettings = (s.author.settingsJson || {}) as UserSettingsData;
+        if (
+          Array.isArray(authorSettings.hiddenStoryUserIds) &&
+          authorSettings.hiddenStoryUserIds.includes(currentUserId)
+        ) {
+          continue;
+        }
+      }
+
       const viewerRecord = Array.isArray(s.views) ? s.views[0] : undefined;
       const isViewed = Boolean(viewerRecord);
       const isLiked = Boolean(viewerRecord?.liked);
@@ -63,7 +94,13 @@ export async function GET() {
       let group = groupMap.get(s.authorId);
       if (!group) {
         group = {
-          user: s.author,
+          user: {
+            id: s.author.id,
+            username: s.author.username,
+            fullName: s.author.fullName,
+            avatarUrl: s.author.avatarUrl,
+            isVerified: s.author.isVerified,
+          },
           hasUnread: false,
           stories: [],
         };
@@ -94,8 +131,7 @@ export async function GET() {
 
     return NextResponse.json({ groups });
   } catch (err) {
-    console.error("GET /api/stories error:", err);
-    return NextResponse.json({ error: "Failed to load stories" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to load stories");
   }
 }
 
@@ -106,27 +142,33 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const parsed = createStorySchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid story payload" }, { status: 400 });
+    }
+
+    if (!isSafeMediaUrl(parsed.data.mediaUrl, false)) {
+      return NextResponse.json({ error: "Invalid story media URL" }, { status: 400 });
+    }
+    if (parsed.data.bgGradient && !isSafeBgGradient(parsed.data.bgGradient)) {
+      return NextResponse.json({ error: "Invalid background gradient" }, { status: 400 });
     }
 
     const expiresAt = new Date(Date.now() + 24 * 3600 * 1000);
     const story = await prisma.story.create({
       data: {
         authorId: userId,
-        mediaUrl: parsed.data.mediaUrl,
+        mediaUrl: parsed.data.mediaUrl.trim(),
         mediaType: parsed.data.mediaType as MediaType,
         caption: parsed.data.caption?.trim() || null,
-        bgGradient: parsed.data.bgGradient || null,
+        bgGradient: parsed.data.bgGradient?.trim() || null,
         expiresAt,
       },
     });
 
     return NextResponse.json({ story }, { status: 201 });
   } catch (err) {
-    console.error("POST /api/stories error:", err);
-    return NextResponse.json({ error: "Failed to create story" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to create story");
   }
 }

@@ -21,6 +21,7 @@ enum MediaType {
 enum MessageType {
   TEXT
   IMAGE
+  STICKER
   POST_SHARE
   STORY_REPLY
   HEART

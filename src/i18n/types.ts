@@ -121,6 +121,7 @@ export interface Messages {
     sent: string;
     writeMessage: string;
     sharedPostFallback: string;
+    email: string;
   };
   createModal: {
     addStoryTitle: string;
@@ -144,6 +145,7 @@ export interface Messages {
     turnOffComments: string;
     uploadFailed: string;
     genericError: string;
+    postShort: string;
     storyShort: string;
     cropTitle: string;
     adjustments: string;
@@ -220,6 +222,19 @@ export interface Messages {
     unsend: string;
     deleteChat: string;
     youPrefix: string;
+    sentSticker: string;
+    emojiTab: string;
+    stickerTab: string;
+    searchEmoji: string;
+    searchSticker: string;
+    recentUsed: string;
+    stickerCatAll: string;
+    stickerCatPopular: string;
+    stickerCatCute: string;
+    stickerCatMood: string;
+    stickerCatVibe: string;
+    uploadingPhoto: string;
+    sendFailed: string;
   };
   notifications: {
     title: string;
@@ -269,6 +284,7 @@ export interface Messages {
     followersModal: string;
     followingModal: string;
     noUsersYet: string;
+    newHighlight: string;
   };
   editProfile: {
     title: string;
@@ -320,6 +336,22 @@ export interface Messages {
     showPassword: string;
     hidePassword: string;
     invalidCredentials: string;
+    signUpFailed: string;
+  };
+  reportModal: {
+    feedbackTitle: string;
+    lookingForSupport: string;
+    helpCenterIntroPrefix: string;
+    helpCenterLink: string;
+    helpCenterIntroSuffix: string;
+    specificProductsPrefix: string;
+    specificProductsSuffix: string;
+    bugReportHint: string;
+    continueToReport: string;
+    diagnosticsHeading: string;
+    diagnosticsDesc: string;
+    includeAndContinue: string;
+    excludeAndContinue: string;
   };
   time: {
     s: string;

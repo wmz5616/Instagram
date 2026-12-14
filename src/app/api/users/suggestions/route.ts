@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
+import { getBidirectionalBlockedIds, handlePrismaRouteError } from "@/lib/security";
 
 export async function GET() {
   try {
@@ -8,20 +9,28 @@ export async function GET() {
 
     let excludeIds: string[] = [];
     let followingIds: string[] = [];
+    let blockedIds: string[] = [];
 
     if (currentUserId) {
-      const myFollows = await prisma.follow.findMany({
-        where: { followerId: currentUserId },
-        select: { followingId: true },
-      });
+      const [myFollows, blockedSet] = await Promise.all([
+        prisma.follow.findMany({
+          where: { followerId: currentUserId },
+          select: { followingId: true },
+        }),
+        getBidirectionalBlockedIds(currentUserId),
+      ]);
       followingIds = myFollows.map((f) => f.followingId);
-      excludeIds = [currentUserId, ...followingIds];
+      blockedIds = Array.from(blockedSet);
+      excludeIds = Array.from(new Set([currentUserId, ...followingIds, ...blockedIds]));
     }
 
     const followingSet = new Set(followingIds);
 
     let candidates = await prisma.user.findMany({
-      where: excludeIds.length > 0 ? { id: { notIn: excludeIds } } : {},
+      where: {
+        showAccountSuggestions: true,
+        ...(excludeIds.length > 0 ? { id: { notIn: excludeIds } } : {}),
+      },
       take: 5,
       orderBy: { createdAt: "desc" },
       select: {
@@ -41,8 +50,12 @@ export async function GET() {
     });
 
     if (candidates.length === 0 && currentUserId) {
+      const fallbackExclude = Array.from(new Set([currentUserId, ...blockedIds]));
       candidates = await prisma.user.findMany({
-        where: { id: { not: currentUserId } },
+        where: {
+          showAccountSuggestions: true,
+          id: { notIn: fallbackExclude },
+        },
         take: 5,
         orderBy: { createdAt: "desc" },
         select: {
@@ -78,7 +91,6 @@ export async function GET() {
 
     return NextResponse.json({ suggestions });
   } catch (err) {
-    console.error("GET /api/users/suggestions error:", err);
-    return NextResponse.json({ error: "Failed to load suggestions" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to load suggestions");
   }
 }

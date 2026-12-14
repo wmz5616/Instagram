@@ -83,7 +83,7 @@ export function StoriesBar() {
                 +
               </span>
             </div>
-            <span className="text-[13px] leading-[16px] text-[var(--ig-secondary-text)] truncate w-full text-center">
+            <span className="text-[13px] leading-[18px] text-[var(--ig-secondary-text)] truncate w-full text-center">
               {t.stories.yourStory}
             </span>
           </button>
@@ -122,7 +122,7 @@ export function StoriesBar() {
               <button
                 type="button"
                 onClick={() => setViewerIndex(idx)}
-                className={`text-[13px] leading-[16px] truncate w-full text-center ${
+                className={`text-[13px] leading-[18px] truncate w-full text-center ${
                   group.hasUnread
                     ? "text-[var(--ig-primary-text)]"
                     : "text-[var(--ig-secondary-text)]"

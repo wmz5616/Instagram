@@ -170,7 +170,7 @@ export interface MessageDTO {
   senderId: string;
   content: string | null;
   mediaUrl: string | null;
-  messageType: "TEXT" | "IMAGE" | "POST_SHARE" | "STORY_REPLY" | "HEART";
+  messageType: "TEXT" | "IMAGE" | "STICKER" | "POST_SHARE" | "STORY_REPLY" | "HEART";
   isLiked: boolean;
   createdAt: string;
   sender: UserSummary;

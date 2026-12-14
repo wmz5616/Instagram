@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { setSessionCookie } from "@/lib/auth";
+import { readJsonBody } from "@/lib/security";
+
+const switchSchema = z.object({
+  username: z.string().trim().min(1).max(30),
+});
 
 export async function GET() {
   const accounts = await prisma.user.findMany({
@@ -19,16 +25,17 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const { username } = await req.json();
-    if (!username || typeof username !== "string") {
+    const body = await readJsonBody(req);
+    const parsed = switchSchema.safeParse(body);
+    if (!parsed.success) {
       return NextResponse.json({ error: "username required" }, { status: 400 });
     }
+
     const user = await prisma.user.findUnique({
-      where: { username },
+      where: { username: parsed.data.username.toLowerCase() },
       select: {
         id: true,
         username: true,
-        email: true,
         fullName: true,
         bio: true,
         website: true,

@@ -3,6 +3,11 @@ import { NotificationType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import { emitRealtimeEvent } from "@/lib/realtime";
+import {
+  handlePrismaRouteError,
+  isBlockedBetween,
+  safeDecodeURIComponent,
+} from "@/lib/security";
 
 export async function POST(
   _req: Request,
@@ -10,13 +15,17 @@ export async function POST(
 ) {
   try {
     const { username } = await context.params;
+    const decodedUsername = safeDecodeURIComponent(username);
+    if (!decodedUsername) {
+      return NextResponse.json({ error: "Invalid username" }, { status: 400 });
+    }
     const userId = await getCurrentUserId();
     if (!userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const target = await prisma.user.findUnique({
-      where: { username: decodeURIComponent(username) },
+      where: { username: decodedUsername },
       select: { id: true },
     });
     if (!target) {
@@ -24,6 +33,11 @@ export async function POST(
     }
     if (target.id === userId) {
       return NextResponse.json({ error: "Cannot follow yourself" }, { status: 400 });
+    }
+
+    const blocked = await isBlockedBetween(userId, target.id);
+    if (blocked) {
+      return NextResponse.json({ error: "Cannot follow this user" }, { status: 403 });
     }
 
     const existing = await prisma.follow.findUnique({
@@ -44,18 +58,28 @@ export async function POST(
       });
       isFollowing = true;
 
-      const notif = await prisma.notification.create({
-        data: {
+      const existingNotif = await prisma.notification.findFirst({
+        where: {
           recipientId: target.id,
           actorId: userId,
           type: NotificationType.FOLLOW,
         },
+        select: { id: true },
       });
-      emitRealtimeEvent({
-        type: "notification",
-        recipientId: target.id,
-        payload: { id: notif.id, type: "FOLLOW" },
-      });
+      if (!existingNotif) {
+        const notif = await prisma.notification.create({
+          data: {
+            recipientId: target.id,
+            actorId: userId,
+            type: NotificationType.FOLLOW,
+          },
+        });
+        emitRealtimeEvent({
+          type: "notification",
+          recipientId: target.id,
+          payload: { id: notif.id, type: "FOLLOW" },
+        });
+      }
     }
 
     const followerCount = await prisma.follow.count({
@@ -64,7 +88,6 @@ export async function POST(
 
     return NextResponse.json({ isFollowing, followerCount });
   } catch (err) {
-    console.error("POST /api/users/[username]/follow error:", err);
-    return NextResponse.json({ error: "Failed to toggle follow" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to toggle follow");
   }
 }

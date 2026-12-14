@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
+import { getBidirectionalBlockedIds, handlePrismaRouteError } from "@/lib/security";
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
-    const q = (searchParams.get("q") || "").trim();
+    const q = (searchParams.get("q") || "").trim().slice(0, 100);
     const currentUserId = await getCurrentUserId();
 
     if (!q) {
@@ -13,10 +14,13 @@ export async function GET(req: Request) {
     }
 
     const cleanTag = q.startsWith("#") ? q.slice(1).toLowerCase() : q.toLowerCase();
+    const blockedSet = await getBidirectionalBlockedIds(currentUserId);
+    const blockedIds = Array.from(blockedSet);
 
     const [users, hashtags] = await Promise.all([
       prisma.user.findMany({
         where: {
+          ...(blockedIds.length > 0 ? { id: { notIn: blockedIds } } : {}),
           OR: [
             { username: { contains: q } },
             { fullName: { contains: q } },
@@ -74,7 +78,6 @@ export async function GET(req: Request) {
       })),
     });
   } catch (err) {
-    console.error("GET /api/search error:", err);
-    return NextResponse.json({ error: "Search failed" }, { status: 500 });
+    return handlePrismaRouteError(err, "Search failed");
   }
 }

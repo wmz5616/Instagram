@@ -10,6 +10,13 @@ function getSecretKey() {
   return new TextEncoder().encode(secret);
 }
 
+async function isHttpsRequest(): Promise<boolean> {
+  const headerStore = await headers();
+  const proto = headerStore.get("x-forwarded-proto") || "";
+  const origin = headerStore.get("origin") || headerStore.get("referer") || "";
+  return proto === "https" || origin.startsWith("https://");
+}
+
 export async function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, 10);
 }
@@ -28,7 +35,9 @@ export async function createSessionToken(userId: string): Promise<string> {
 
 export async function verifySessionToken(token: string): Promise<string | null> {
   try {
-    const { payload } = await jwtVerify(token, getSecretKey());
+    const { payload } = await jwtVerify(token, getSecretKey(), {
+      algorithms: ["HS256"],
+    });
     return typeof payload.sub === "string" ? payload.sub : null;
   } catch {
     return null;
@@ -36,11 +45,11 @@ export async function verifySessionToken(token: string): Promise<string | null> 
 }
 
 export async function setSessionCookie(userId: string): Promise<void> {
-  const token = await createSessionToken(userId);
-  const [cookieStore, headerStore] = await Promise.all([cookies(), headers()]);
-  const proto = headerStore.get("x-forwarded-proto") || "";
-  const origin = headerStore.get("origin") || headerStore.get("referer") || "";
-  const isHttps = proto === "https" || origin.startsWith("https://");
+  const [token, cookieStore, isHttps] = await Promise.all([
+    createSessionToken(userId),
+    cookies(),
+    isHttpsRequest(),
+  ]);
 
   cookieStore.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
@@ -52,10 +61,11 @@ export async function setSessionCookie(userId: string): Promise<void> {
 }
 
 export async function clearSessionCookie(): Promise<void> {
-  const cookieStore = await cookies();
+  const [cookieStore, isHttps] = await Promise.all([cookies(), isHttpsRequest()]);
   cookieStore.set(SESSION_COOKIE_NAME, "", {
     httpOnly: true,
     sameSite: "lax",
+    secure: isHttps,
     path: "/",
     maxAge: 0,
   });

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
+import { canAccessUserContent, handlePrismaRouteError } from "@/lib/security";
 
 export async function POST(
   req: Request,
@@ -11,6 +12,18 @@ export async function POST(
     const userId = await getCurrentUserId();
     if (!userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const post = await prisma.post.findUnique({
+      where: { id: postId },
+      select: { id: true, authorId: true },
+    });
+    if (!post) {
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
+    }
+    const access = await canAccessUserContent(userId, post.authorId);
+    if (!access.allowed) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
     const existing = await prisma.bookmark.findUnique({
@@ -26,7 +39,7 @@ export async function POST(
     try {
       const body = await req.json();
       if (body?.collectionName && typeof body.collectionName === "string") {
-        collectionName = body.collectionName.trim() || "All Posts";
+        collectionName = body.collectionName.trim().slice(0, 60) || "All Posts";
       }
     } catch {
       // optional body
@@ -38,7 +51,6 @@ export async function POST(
 
     return NextResponse.json({ isBookmarked: true });
   } catch (err) {
-    console.error("POST /api/posts/[id]/bookmark error:", err);
-    return NextResponse.json({ error: "Failed to toggle bookmark" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to toggle bookmark");
   }
 }

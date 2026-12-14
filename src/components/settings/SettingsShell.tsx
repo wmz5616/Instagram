@@ -591,7 +591,7 @@ export function SettingsShell({ children }: { children: React.ReactNode }) {
       <div className="flex-1 lg:h-full lg:overflow-y-auto flex flex-col justify-between min-w-0">
         <div>
           {/* Official 44px Mobile Settings Top Bar (< | centered title | empty right spacer — zero right hamburger!) */}
-          <div className="lg:hidden sticky top-0 z-20 h-[44px] px-4 bg-[var(--ig-primary-bg)] border-b border-[var(--ig-separator)]/40 flex items-center justify-between">
+          <div className="lg:hidden sticky top-0 z-20 min-h-[44px] ios-safe-pt px-4 bg-[var(--ig-primary-bg)] border-b border-[var(--ig-separator)]/40 flex items-center justify-between">
             <button
               type="button"
               onClick={() => {

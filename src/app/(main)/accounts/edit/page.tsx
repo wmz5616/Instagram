@@ -156,12 +156,11 @@ export default function EditProfilePage() {
     setPhotoModalOpen(false);
     setUploadingAvatar(true);
     try {
-      const fallback = "/uploads/seed/avatars/jennie.jpg";
-      setAvatarUrl(fallback);
+      setAvatarUrl("");
       await fetch("/api/users/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ avatarUrl: fallback }),
+        body: JSON.stringify({ avatarUrl: "" }),
       });
       await refreshMe();
     } finally {
@@ -486,7 +485,7 @@ export default function EditProfilePage() {
           role="dialog"
           aria-modal="true"
           aria-label={ed.changePhotoModalTitle}
-          className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-center justify-center p-4"
+          className="fixed inset-0 z-[60] bg-[var(--ig-overlay)] flex items-center justify-center p-4"
           onClick={() => setPhotoModalOpen(false)}
         >
           <div

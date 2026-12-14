@@ -3,52 +3,80 @@ import { realtimeBus, type RealtimeEvent } from "@/lib/realtime";
 
 export const dynamic = "force-dynamic";
 
+const MAX_STREAMS_PER_USER = 8;
+
 export async function GET(req: Request) {
   const userId = await getCurrentUserId();
   if (!userId) {
     return new Response("Unauthorized", { status: 401 });
   }
 
+  const channel = `user:${userId}`;
+  if (realtimeBus.listenerCount(channel) >= MAX_STREAMS_PER_USER) {
+    return new Response("Too many active connections", { status: 429 });
+  }
+
   const encoder = new TextEncoder();
+  let cleanupRef: (() => void) | null = null;
 
   const stream = new ReadableStream({
     start(controller) {
-      const send = (eventName: string, data: unknown) => {
-        try {
-          controller.enqueue(
-            encoder.encode(`event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`)
-          );
-        } catch {
-          // stream closed
-        }
-      };
-
-      send("connected", { userId, ts: Date.now() });
+      let closed = false;
+      let heartbeat: ReturnType<typeof setInterval> | null = null;
 
       const handler = (evt: RealtimeEvent) => {
         send(evt.type, evt.payload);
       };
 
-      const channel = `user:${userId}`;
-      realtimeBus.on(channel, handler);
-
-      const heartbeat = setInterval(() => {
-        try {
-          controller.enqueue(encoder.encode(": keep-alive\n\n"));
-        } catch {
+      const cleanup = () => {
+        if (closed) return;
+        closed = true;
+        if (heartbeat) {
           clearInterval(heartbeat);
+          heartbeat = null;
         }
-      }, 25000);
-
-      req.signal.addEventListener("abort", () => {
-        clearInterval(heartbeat);
         realtimeBus.off(channel, handler);
         try {
           controller.close();
         } catch {
           // already closed
         }
-      });
+      };
+
+      cleanupRef = cleanup;
+
+      const send = (eventName: string, data: unknown) => {
+        if (closed) return;
+        try {
+          controller.enqueue(
+            encoder.encode(`event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`)
+          );
+        } catch {
+          cleanup();
+        }
+      };
+
+      if (req.signal.aborted) {
+        cleanup();
+        return;
+      }
+
+      realtimeBus.on(channel, handler);
+      send("connected", { userId, ts: Date.now() });
+
+      heartbeat = setInterval(() => {
+        if (closed) return;
+        try {
+          controller.enqueue(encoder.encode(": keep-alive\n\n"));
+        } catch {
+          cleanup();
+        }
+      }, 25000);
+
+      req.signal.addEventListener("abort", cleanup, { once: true });
+    },
+    cancel() {
+      cleanupRef?.();
     },
   });
 

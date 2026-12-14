@@ -30,7 +30,7 @@ interface PostDetailModalProps {
 export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const { user, openShareModal, bumpFeedVersion, t, locale } = useApp();
+  const { user, isIOS, openShareModal, bumpFeedVersion, t, locale } = useApp();
   const [post, setPost] = useState<PostDTO | null>(null);
   const [comments, setComments] = useState<CommentDTO[]>([]);
   const [loading, setLoading] = useState(false);
@@ -234,12 +234,14 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
     <>
       {/* =====================================================================
           1. OFFICIAL 2026 MOBILE POST DETAIL VIEW (< md)
-          Matches official instagram.com mobile `/p/...` layout 1:1:
-          - 44px Top Bar: `<` | centered `帖子` | empty right spacer (no X)
-          - Full-bleed Feed-style post: Author row -> Media -> Action Bar -> Liked-by -> Caption -> Comments link -> Timestamp
-          - Sits above the 50px 5-icon MobileNav bottom bar
+          - Full-bleed `fixed inset-0` so underlying Reels/Profile NEVER peeks through behind floating iOS Liquid Glass nav
+          - Comments view (`mobileCommentsOpen`) uses `z-[60]` above bottom nav so the bottom comment input docks cleanly
          ===================================================================== */}
-      <div className="md:hidden fixed inset-x-0 top-0 bottom-[50px] z-40 bg-[var(--ig-primary-bg)] text-[var(--ig-primary-text)] flex flex-col">
+      <div
+        className={`md:hidden fixed inset-0 ${
+          mobileCommentsOpen ? "z-[60]" : "z-[35]"
+        } bg-[var(--ig-primary-bg)] text-[var(--ig-primary-text)] flex flex-col ios-safe-pt`}
+      >
         {/* Official 44px Mobile Top Bar: `< | 帖子` OR `< | 评论` (when comments view open) */}
         <header className="h-[44px] px-4 border-b border-[var(--ig-separator)] flex items-center justify-between shrink-0 bg-[var(--ig-primary-bg)]">
           <button
@@ -253,7 +255,7 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
           >
             <SettingsBackChevronIcon size={24} />
           </button>
-          <h1 className="text-[17px] leading-[18px] font-semibold text-[var(--ig-primary-text)]">
+          <h1 className="text-[17px] leading-[22px] font-semibold text-[var(--ig-primary-text)]">
             {mobileCommentsOpen ? t.settings.menu.comments : t.profile.posts}
           </h1>
           <span className="w-8" aria-hidden="true" />
@@ -441,7 +443,7 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
             {!post.disableComments && (
               <form
                 onSubmit={submitComment}
-                className="border-t border-[var(--ig-separator)] px-4 py-2.5 bg-[var(--ig-primary-bg)] shrink-0"
+                className="border-t border-[var(--ig-separator)] px-4 pt-2.5 pb-[calc(10px+env(safe-area-inset-bottom,0px))] bg-[var(--ig-primary-bg)] shrink-0"
               >
                 {replyTarget && (
                   <div className="flex items-center justify-between text-[12px] text-[var(--ig-secondary-text)] mb-1.5">
@@ -459,7 +461,7 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
                 )}
                 <div className="flex items-center gap-3">
                   <UserAvatar
-                    src={user?.avatarUrl || "/uploads/seed/avatars/jennie.jpg"}
+                    src={user?.avatarUrl || ""}
                     alt={user?.username || ""}
                     size={32}
                   />
@@ -485,7 +487,11 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
             )}
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto">
+          <div
+            className={`flex-1 overflow-y-auto ${
+              isIOS ? "pb-[calc(94px+env(safe-area-inset-bottom,0px))]" : "pb-[58px]"
+            }`}
+          >
             {/* Compact Author Header Row (username + Verified + bordered Follow pill + audio/location) */}
             <div className="flex items-center justify-between px-3.5 py-2.5">
               <div className="flex items-center gap-2.5 min-w-0">

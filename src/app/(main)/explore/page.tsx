@@ -235,7 +235,7 @@ function ExploreContent() {
                         >
                           <div className="flex items-center gap-3 min-w-0">
                             <UserAvatar
-                              src={u?.avatarUrl || "/uploads/seed/avatars/jennie.jpg"}
+                              src={u?.avatarUrl || ""}
                               alt={u?.username || item.query}
                               size={44}
                             />

@@ -18,6 +18,7 @@ export default function RegisterPage() {
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -33,7 +34,7 @@ export default function RegisterPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Sign up failed");
+        setError(data.error || t.auth.signUpFailed);
         return;
       }
       await refreshMe();
@@ -91,16 +92,27 @@ export default function RegisterPage() {
               required
               className="w-full h-[52px] px-4 rounded-[12px] border border-[var(--ig-stroke)] bg-[var(--ig-elevated-bg)]/45 text-[15px] outline-none focus:border-[var(--ig-primary-text)] transition-colors"
             />
-            <input
-              type="password"
-              name="new-password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder={t.auth.passwordMin}
-              required
-              className="w-full h-[52px] px-4 rounded-[12px] border border-[var(--ig-stroke)] bg-[var(--ig-elevated-bg)]/45 text-[15px] outline-none focus:border-[var(--ig-primary-text)] transition-colors"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? "text" : "password"}
+                name="new-password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={t.auth.passwordMin}
+                required
+                className="w-full h-[52px] pl-4 pr-16 rounded-[12px] border border-[var(--ig-stroke)] bg-[var(--ig-elevated-bg)]/45 text-[15px] outline-none focus:border-[var(--ig-primary-text)] transition-colors"
+              />
+              {password.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((s) => !s)}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-[13px] font-semibold text-[var(--ig-primary-text)] hover:opacity-75"
+                >
+                  {showPassword ? t.auth.hidePassword : t.auth.showPassword}
+                </button>
+              )}
+            </div>
 
             <p className="text-[12px] text-center text-[var(--ig-secondary-text)] py-1.5 leading-[17px]">
               {t.auth.signUpNotice}
@@ -123,7 +135,7 @@ export default function RegisterPage() {
 
           <Link
             href="/login"
-            className="w-full h-[44px] rounded-full mt-7 border border-[#3B6B9E] text-[#4CA2FF] hover:bg-[#4CA2FF]/10 text-[15px] font-semibold flex items-center justify-center transition-colors"
+            className="w-full h-[44px] rounded-full mt-7 border border-[var(--ig-primary-button)] text-[var(--ig-link-text)] hover:bg-[var(--ig-primary-button)]/10 text-[15px] font-semibold flex items-center justify-center transition-colors"
           >
             {t.auth.haveAccount} {t.auth.login}
           </Link>

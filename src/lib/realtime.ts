@@ -12,10 +12,8 @@ const globalForRealtime = globalThis as unknown as {
 
 export const realtimeBus = globalForRealtime.realtimeBus ?? new EventEmitter();
 realtimeBus.setMaxListeners(200);
-
-if (process.env.NODE_ENV !== "production") {
-  globalForRealtime.realtimeBus = realtimeBus;
-}
+// Cache unconditionally across dev & production route chunks
+globalForRealtime.realtimeBus = realtimeBus;
 
 export function emitRealtimeEvent(event: RealtimeEvent) {
   realtimeBus.emit(`user:${event.recipientId}`, event);

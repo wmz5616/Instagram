@@ -5,10 +5,10 @@ export const dynamic = "force-dynamic";
 
 const REACTION_SETS = [
   ["😍", "✨", "🔥"],
-  ["🥹", "🤍", "🎀"],
-  ["🫶", "💫", "✨"],
+  ["😊", "🤍", "🎀"],
+  ["🙌", "💫", "✨"],
   ["🔥", "🖤", "⚡"],
-  ["🩷", "🌸", "✨"],
+  ["💖", "🌸", "✨"],
   ["🤩", "💎", "🤍"],
 ];
 
@@ -33,6 +33,11 @@ export async function GET(req: Request) {
     );
 
     const mediaRows = await prisma.postMedia.findMany({
+      where: {
+        post: {
+          author: { isPrivate: false },
+        },
+      },
       take: 80,
       orderBy: { id: "desc" },
       select: {
@@ -93,8 +98,7 @@ export async function GET(req: Request) {
     // Shuffle slot order (left, center, right) so creators rotate positions too
     const cards = shuffle(picked);
     const reactions = REACTION_SETS[Math.floor(Math.random() * REACTION_SETS.length)];
-    const badgeAvatar =
-      cards[2]?.avatarUrl || cards[0]?.avatarUrl || "/uploads/seed/avatars/jennie.jpg";
+    const badgeAvatar = cards[2]?.avatarUrl || cards[0]?.avatarUrl || "";
 
     return NextResponse.json(
       {

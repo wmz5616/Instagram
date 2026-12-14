@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useApp } from "@/context/AppContext";
+import { useModalEffect } from "@/hooks/useModalEffect";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import {
   CloseIcon,
@@ -37,24 +38,17 @@ export function AccountSwitcherModal({ open, onClose }: AccountSwitcherModalProp
       .finally(() => setLoading(false));
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  useModalEffect(open, onClose);
 
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-end md:items-center justify-center p-0 md:p-4"
+      className="fixed inset-0 z-[60] bg-[var(--ig-overlay)] flex items-end md:items-center justify-center p-0 md:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full md:max-w-[548px] rounded-t-[24px] md:rounded-[24px] bg-[var(--ig-elevated-bg)] border-t md:border border-[var(--ig-subtle-border)] overflow-hidden"
+        className="w-full md:max-w-[548px] rounded-t-[24px] md:rounded-[24px] bg-[var(--ig-elevated-bg)] border-t md:border border-[var(--ig-subtle-border)] overflow-hidden ios-safe-pb md:pb-0"
         style={{ boxShadow: "var(--ig-shadow)" }}
         onClick={(e) => e.stopPropagation()}
       >

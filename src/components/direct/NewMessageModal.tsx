@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useApp } from "@/context/AppContext";
+import { useModalEffect } from "@/hooks/useModalEffect";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import {
   BackArrowIcon,
@@ -53,6 +54,8 @@ export function NewMessageModal({
     return () => clearTimeout(timer);
   }, [open, query, user?.id]);
 
+  useModalEffect(open, onClose);
+
   if (!open || !user) return null;
 
   const isSelected = (id: string) => selected.some((u) => u.id === id);
@@ -76,11 +79,11 @@ export function NewMessageModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-center justify-center p-0 md:p-4"
+      className="fixed inset-0 z-[60] bg-[var(--ig-overlay)] flex items-center justify-center p-0 md:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full h-[100dvh] md:h-[580px] md:max-w-[548px] rounded-none md:rounded-[16px] bg-[var(--ig-primary-bg)] md:bg-[var(--ig-menu-bg)] border-0 md:border border-[var(--ig-subtle-border)] flex flex-col overflow-hidden"
+        className="w-full h-[100dvh] md:h-[580px] md:max-w-[548px] rounded-none md:rounded-[16px] bg-[var(--ig-primary-bg)] md:bg-[var(--ig-menu-bg)] border-0 md:border border-[var(--ig-subtle-border)] flex flex-col overflow-hidden ios-safe-pt ios-safe-pb md:pt-0 md:pb-0"
         style={{ boxShadow: "var(--ig-shadow)" }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -196,7 +199,7 @@ export function NewMessageModal({
                         <span className="truncate">{u.fullName || u.username}</span>
                         {u.isVerified && <VerifiedBadgeIcon size={13} className="shrink-0" />}
                       </div>
-                      <div className="text-[14px] leading-[18px] text-[var(--ig-secondary-text)] truncate">
+                      <div className="text-[14px] leading-[20px] text-[var(--ig-secondary-text)] truncate">
                         {u.username}
                       </div>
                     </div>

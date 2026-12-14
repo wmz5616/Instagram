@@ -32,7 +32,7 @@ function ReelItem({
   onToggleMute: () => void;
 }) {
   const router = useRouter();
-  const { user, openPostModal, openShareModal, t, locale } = useApp();
+  const { user, isIOS, openPostModal, openShareModal, t, locale } = useApp();
   const videoRef = useRef<HTMLVideoElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -123,7 +123,9 @@ function ReelItem({
   return (
     <div
       ref={containerRef}
-      className="snap-start h-[calc(100dvh-50px)] md:h-screen flex items-center justify-center p-0 md:py-4 md:px-4"
+      className={`snap-start ${
+        isIOS ? "h-[100dvh]" : "h-[calc(100dvh-49px)]"
+      } md:h-screen flex items-center justify-center p-0 md:py-4 md:px-4`}
     >
       <div className="flex items-end justify-center md:gap-6 h-full md:max-h-[865px] w-full md:max-w-[1100px]">
         {/* Desktop Left Info Column */}
@@ -138,7 +140,7 @@ function ReelItem({
             </Link>
             <Link
               href={`/${encodeURIComponent(reel.author.username)}`}
-              className="font-semibold text-[15px] leading-[18px] flex items-center gap-1 hover:opacity-80 truncate"
+              className="font-semibold text-[15px] leading-[20px] flex items-center gap-1 hover:opacity-80 truncate"
             >
               <span className="truncate">{reel.author.username}</span>
               {reel.author.isVerified && <VerifiedBadgeIcon size={14} />}
@@ -156,20 +158,26 @@ function ReelItem({
 
           {reel.caption && (
             <div className="mb-2 space-y-1.5">
-              <p className="text-[15px] leading-[20px] line-clamp-3 text-[var(--ig-primary-text)] break-words">
+              <p
+                className={`text-[15px] leading-[20px] ${
+                  showTranslated ? "" : "line-clamp-3"
+                } text-[var(--ig-primary-text)] break-words`}
+              >
                 <RichCaption text={reel.caption} />
               </p>
-              <button
-                type="button"
-                onClick={() => setShowTranslated((s) => !s)}
-                className="text-[12px] font-semibold text-[var(--ig-primary-text)] hover:opacity-70"
-              >
-                {showTranslated ? reel.caption : t.reels.seeTranslation}
-              </button>
+              {reel.caption.length > 60 && (
+                <button
+                  type="button"
+                  onClick={() => setShowTranslated((s) => !s)}
+                  className="text-[12px] font-semibold text-[var(--ig-secondary-text)] hover:text-[var(--ig-primary-text)]"
+                >
+                  {showTranslated ? t.postModal.hideReplies : t.feed.more}
+                </button>
+              )}
             </div>
           )}
 
-          <div className="flex items-center gap-1.5 text-[13px] leading-[16px] text-[var(--ig-secondary-text)] truncate">
+          <div className="flex items-center gap-1.5 text-[13px] leading-[18px] text-[var(--ig-secondary-text)] truncate">
             <span>♫</span>
             <span className="truncate">
               {reel.audioName || `${reel.author.username} · ${t.reels.originalAudio}`}
@@ -238,14 +246,19 @@ function ReelItem({
             <button
               type="button"
               onClick={onToggleMute}
-              className="absolute top-4 right-4 md:top-auto md:bottom-3.5 md:right-3.5 z-10 w-8 h-8 rounded-full bg-black/55 text-white flex items-center justify-center hover:bg-black/80"
+              aria-label={muted ? "Unmute" : "Mute"}
+              className="absolute top-[calc(16px+env(safe-area-inset-top,0px))] right-4 md:top-auto md:bottom-3.5 md:right-3.5 z-10 w-8 h-8 rounded-full bg-black/55 text-white flex items-center justify-center hover:bg-black/80"
             >
               {muted ? <AudioOffIcon size={14} /> : <AudioOnIcon size={14} />}
             </button>
           )}
 
           {/* Official Mobile / Tablet Bottom-Left Info Overlay */}
-          <div className="lg:hidden absolute bottom-0 left-0 right-0 pt-24 pb-4 pl-4 pr-16 bg-gradient-to-t from-black/80 via-black/30 to-transparent text-white z-[5] pointer-events-none">
+          <div
+            className={`lg:hidden absolute bottom-0 left-0 right-0 pt-24 ${
+              isIOS ? "pb-[calc(86px+env(safe-area-inset-bottom,0px))]" : "pb-4"
+            } pl-4 pr-16 bg-gradient-to-t from-black/80 via-black/30 to-transparent text-white z-[5] pointer-events-none`}
+          >
             <div className="flex items-center gap-2.5 mb-2 pointer-events-auto">
               <Link href={`/${encodeURIComponent(reel.author.username)}`}>
                 <UserAvatar src={reel.author.avatarUrl} alt={reel.author.username} size={32} />
@@ -269,16 +282,22 @@ function ReelItem({
             </div>
             {reel.caption && (
               <div className="space-y-1 pointer-events-auto">
-                <p className="text-[14px] leading-[19px] line-clamp-2 text-white/95">
-                  {reel.caption}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setShowTranslated((s) => !s)}
-                  className="text-[12px] font-semibold text-white/90 active:opacity-60"
+                <p
+                  className={`text-[14px] leading-[20px] ${
+                    showTranslated ? "" : "line-clamp-2"
+                  } text-white/95 break-words`}
                 >
-                  {showTranslated ? reel.caption : t.reels.seeTranslation}
-                </button>
+                  <RichCaption text={reel.caption} />
+                </p>
+                {reel.caption.length > 50 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowTranslated((s) => !s)}
+                    className="text-[12px] font-semibold text-white/80 active:opacity-60"
+                  >
+                    {showTranslated ? t.postModal.hideReplies : t.feed.more}
+                  </button>
+                )}
               </div>
             )}
             <div className="flex items-center gap-1.5 text-[12px] text-white/80 truncate mt-1.5">
@@ -290,7 +309,11 @@ function ReelItem({
           </div>
 
           {/* Official Mobile Right Floating Action Column (inside video frame) */}
-          <div className="md:hidden absolute right-3 bottom-5 z-10 flex flex-col items-center gap-4 text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.75)]">
+          <div
+            className={`md:hidden absolute right-3 ${
+              isIOS ? "bottom-[calc(88px+env(safe-area-inset-bottom,0px))]" : "bottom-5"
+            } z-10 flex flex-col items-center gap-4 text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.75)]`}
+          >
             <button
               type="button"
               onClick={toggleLike}
@@ -342,13 +365,17 @@ function ReelItem({
 
             <Link
               href={`/${encodeURIComponent(reel.author.username)}`}
-              className="w-6 h-6 rounded-[4px] overflow-hidden border border-white/75"
+              className="w-6 h-6 rounded-[4px] overflow-hidden border border-white/75 flex items-center justify-center bg-white/15"
             >
-              <img
-                src={reel.author.avatarUrl}
-                alt={reel.author.username}
-                className="w-full h-full object-cover"
-              />
+              {reel.author.avatarUrl ? (
+                <img
+                  src={reel.author.avatarUrl}
+                  alt={reel.author.username}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <UserAvatar src="" alt={reel.author.username} size={24} className="!rounded-[4px] !border-0" />
+              )}
             </Link>
           </div>
         </div>
@@ -407,13 +434,17 @@ function ReelItem({
 
             <Link
               href={`/${encodeURIComponent(reel.author.username)}`}
-              className="w-6 h-6 rounded-[4px] overflow-hidden border border-[var(--ig-primary-text)]/60"
+              className="w-6 h-6 rounded-[4px] overflow-hidden border border-[var(--ig-primary-text)]/60 flex items-center justify-center bg-[var(--ig-secondary-bg)]"
             >
-              <img
-                src={reel.author.avatarUrl}
-                alt={reel.author.username}
-                className="w-full h-full object-cover"
-              />
+              {reel.author.avatarUrl ? (
+                <img
+                  src={reel.author.avatarUrl}
+                  alt={reel.author.username}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <UserAvatar src="" alt={reel.author.username} size={24} className="!rounded-[4px] !border-0" />
+              )}
             </Link>
           </div>
         </div>
@@ -423,11 +454,33 @@ function ReelItem({
 }
 
 export default function ReelsPage() {
-  const { feedVersion, t } = useApp();
+  const { isIOS, feedVersion, t } = useApp();
   const [reels, setReels] = useState<PostDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [muted, setMuted] = useState(true);
   const scrollerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("ig-reels-muted");
+      if (saved === "0") setMuted(false);
+      else if (saved === "1") setMuted(true);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const handleToggleMute = () => {
+    setMuted((m) => {
+      const next = !m;
+      try {
+        localStorage.setItem("ig-reels-muted", next ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     setLoading(true);
@@ -445,8 +498,8 @@ export default function ReelsPage() {
 
   if (loading) {
     return (
-      <div className="h-screen flex items-center justify-center">
-        <div className="w-[420px] h-[82vh] rounded-[8px] ig-skeleton" />
+      <div className="h-[100dvh] md:h-screen flex items-center justify-center px-4">
+        <div className="w-full max-w-[420px] h-[82vh] rounded-[8px] ig-skeleton" />
       </div>
     );
   }
@@ -466,14 +519,16 @@ export default function ReelsPage() {
     <div className="relative">
       <div
         ref={scrollerRef}
-        className="h-[calc(100dvh-50px)] md:h-screen overflow-y-scroll snap-y snap-mandatory no-scrollbar"
+        className={`${
+          isIOS ? "h-[100dvh]" : "h-[calc(100dvh-49px)]"
+        } md:h-screen overflow-y-scroll snap-y snap-mandatory no-scrollbar`}
       >
         {reels.map((reel) => (
           <ReelItem
             key={reel.id}
             reel={reel}
             muted={muted}
-            onToggleMute={() => setMuted((m) => !m)}
+            onToggleMute={handleToggleMute}
           />
         ))}
       </div>

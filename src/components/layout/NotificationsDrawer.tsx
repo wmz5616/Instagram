@@ -3,13 +3,14 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useApp } from "@/context/AppContext";
+import { useModalEffect } from "@/hooks/useModalEffect";
 import { fmt } from "@/i18n";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import { CloseIcon, VerifiedBadgeIcon } from "@/components/icons/InstagramIcons";
 import { formatRelativeTime } from "@/lib/format";
 import type { NotificationDTO } from "@/types/instagram";
 
-type NotifFilter = "all" | "following" | "comments" | "follows" | "tags" | "verified";
+type NotifFilter = "all" | "following" | "likes" | "comments" | "follows" | "tags" | "verified";
 
 export function NotificationsDrawer() {
   const {
@@ -28,6 +29,8 @@ export function NotificationsDrawer() {
 
   const isOpen = activeDrawer === "notifications";
   const currentUserId = user?.id ?? null;
+
+  useModalEffect(isOpen, () => setActiveDrawer(null));
 
   useEffect(() => {
     if (!isOpen || !currentUserId) return;
@@ -89,6 +92,9 @@ export function NotificationsDrawer() {
     if (filter === "following") {
       return Boolean(n.actor.isFollowing);
     }
+    if (filter === "likes") {
+      return n.type === "LIKE" || n.type === "COMMENT_LIKE" || n.type === "STORY_LIKE";
+    }
     if (filter === "comments") {
       return n.type === "COMMENT" || n.type === "REPLY";
     }
@@ -115,6 +121,7 @@ export function NotificationsDrawer() {
   const filterPills: { key: NotifFilter; label: string }[] = [
     { key: "all", label: t.notifications.filterAll },
     { key: "following", label: t.notifications.filterFollowing },
+    { key: "likes", label: t.notifications.filterLikes },
     { key: "comments", label: t.notifications.filterComments },
     { key: "follows", label: t.notifications.filterFollows },
     { key: "tags", label: t.notifications.filterTags },
@@ -184,10 +191,10 @@ export function NotificationsDrawer() {
   return (
     <>
       <div
-        className="fixed inset-0 z-40"
+        className="fixed inset-0 z-30"
         onClick={() => setActiveDrawer(null)}
       />
-      <div className="fixed top-0 bottom-0 left-0 w-full max-w-[460px] z-50 bg-[var(--ig-primary-bg)] border-r border-[var(--ig-separator)] flex flex-col">
+      <div className="fixed top-0 bottom-0 left-0 md:left-[72px] w-full max-w-[460px] z-40 bg-[var(--ig-primary-bg)] border-r border-[var(--ig-separator)] flex flex-col">
         <button
           type="button"
           onClick={() => setActiveDrawer(null)}

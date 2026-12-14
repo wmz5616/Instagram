@@ -4,11 +4,17 @@ import { NotificationType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import { emitRealtimeEvent } from "@/lib/realtime";
-import type { CommentDTO } from "@/types/instagram";
+import {
+  readJsonBody,
+  canAccessUserContent,
+  getBidirectionalBlockedIds,
+  handlePrismaRouteError,
+} from "@/lib/security";
+import type { CommentDTO, UserSettingsData } from "@/types/instagram";
 
 const commentSchema = z.object({
   content: z.string().trim().min(1, "Comment cannot be empty").max(1000),
-  parentId: z.string().nullable().optional(),
+  parentId: z.string().max(64).nullable().optional(),
 });
 
 export async function GET(
@@ -19,9 +25,30 @@ export async function GET(
     const { id: postId } = await context.params;
     const currentUserId = await getCurrentUserId();
 
+    const post = await prisma.post.findUnique({
+      where: { id: postId },
+      select: { id: true, authorId: true },
+    });
+    if (!post) {
+      return NextResponse.json({ error: "Post not found" }, { status: 404 });
+    }
+
+    const access = await canAccessUserContent(currentUserId, post.authorId);
+    if (!access.allowed) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const blockedIds = await getBidirectionalBlockedIds(currentUserId);
+    const blockedArray = Array.from(blockedIds);
+
     const rows = await prisma.comment.findMany({
-      where: { postId, parentId: null },
+      where: {
+        postId,
+        parentId: null,
+        ...(blockedArray.length > 0 ? { authorId: { notIn: blockedArray } } : {}),
+      },
       orderBy: { createdAt: "asc" },
+      take: 150,
       include: {
         author: {
           select: {
@@ -36,7 +63,9 @@ export async function GET(
           select: { likes: true, replies: true },
         },
         replies: {
+          where: blockedArray.length > 0 ? { authorId: { notIn: blockedArray } } : undefined,
           orderBy: { createdAt: "asc" },
+          take: 50,
           include: {
             author: {
               select: {
@@ -90,8 +119,7 @@ export async function GET(
 
     return NextResponse.json({ comments });
   } catch (err) {
-    console.error("GET /api/posts/[id]/comments error:", err);
-    return NextResponse.json({ error: "Failed to load comments" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to load comments");
   }
 }
 
@@ -108,7 +136,12 @@ export async function POST(
 
     const post = await prisma.post.findUnique({
       where: { id: postId },
-      select: { id: true, authorId: true, disableComments: true },
+      select: {
+        id: true,
+        authorId: true,
+        disableComments: true,
+        author: { select: { settingsJson: true } },
+      },
     });
     if (!post) {
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
@@ -117,7 +150,38 @@ export async function POST(
       return NextResponse.json({ error: "Comments are disabled for this post" }, { status: 403 });
     }
 
-    const body = await req.json();
+    const access = await canAccessUserContent(userId, post.authorId);
+    if (!access.allowed) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    // Enforce author's `allowCommentsFrom` preference
+    if (post.authorId !== userId) {
+      const authorSettings = (post.author.settingsJson || {}) as UserSettingsData;
+      const policy = authorSettings.allowCommentsFrom || "everyone";
+      if (policy === "none") {
+        return NextResponse.json({ error: "Comments are restricted by author" }, { status: 403 });
+      }
+      if (policy === "following") {
+        const authorFollowsMe = await prisma.follow.findUnique({
+          where: { followerId_followingId: { followerId: post.authorId, followingId: userId } },
+          select: { id: true },
+        });
+        if (!authorFollowsMe) {
+          return NextResponse.json({ error: "Comments are restricted to people author follows" }, { status: 403 });
+        }
+      } else if (policy === "followers") {
+        const iFollowAuthor = await prisma.follow.findUnique({
+          where: { followerId_followingId: { followerId: userId, followingId: post.authorId } },
+          select: { id: true },
+        });
+        if (!iFollowAuthor) {
+          return NextResponse.json({ error: "Comments are restricted to followers" }, { status: 403 });
+        }
+      }
+    }
+
+    const body = await readJsonBody(req);
     const parsed = commentSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -130,9 +194,12 @@ export async function POST(
     if (parsed.data.parentId) {
       const parent = await prisma.comment.findUnique({
         where: { id: parsed.data.parentId },
-        select: { id: true, authorId: true },
+        select: { id: true, postId: true, parentId: true, authorId: true },
       });
-      if (parent) parentAuthorId = parent.authorId;
+      if (!parent || parent.postId !== postId || parent.parentId !== null) {
+        return NextResponse.json({ error: "Invalid parent comment" }, { status: 400 });
+      }
+      parentAuthorId = parent.authorId;
     }
 
     const created = await prisma.comment.create({
@@ -191,7 +258,6 @@ export async function POST(
 
     return NextResponse.json({ comment, commentCount }, { status: 201 });
   } catch (err) {
-    console.error("POST /api/posts/[id]/comments error:", err);
-    return NextResponse.json({ error: "Failed to post comment" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to post comment");
   }
 }

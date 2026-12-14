@@ -14,6 +14,7 @@ import { SharePostModal } from "@/components/post/SharePostModal";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const {
+    isIOS,
     activePostModalId,
     closePostModal,
     sharePostTarget,
@@ -30,16 +31,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const isHome = pathname === "/";
   const isDirect = pathname.startsWith("/direct");
+  const isReels = pathname.startsWith("/reels");
 
   // Official 2026 Mobile spacing:
-  // - Home: 44px fixed top header + 50px bottom nav
-  // - Direct: 0 top / 0 bottom (full-height native inbox/chat, no bottom nav)
-  // - All other routes: 0 top (each renders its own 44px header or full-bleed Reels/Explore) + 50px bottom nav
-  const mobilePaddingClass = isHome
+  // - iOS Liquid Glass: full-bleed Reels beneath floating glass pill; safe-area top & floating pill bottom clearance on scrollable feeds
+  // - Standard Web: 44px fixed top header on Home + 49px docked bottom nav
+  const mobilePaddingClass = isDirect || isReels
+    ? "pt-0 pb-0"
+    : isIOS
+    ? isHome
+      ? "pt-[calc(44px+env(safe-area-inset-top,0px))] pb-[calc(84px+env(safe-area-inset-bottom,0px))]"
+      : "pt-0 pb-[calc(84px+env(safe-area-inset-bottom,0px))]"
+    : isHome
     ? "pt-[44px] pb-[49px]"
-    : isDirect
-      ? "pt-0 pb-0"
-      : "pt-0 pb-[49px]";
+    : "pt-0 pb-[49px]";
 
   return (
     <div className="min-h-screen bg-[var(--ig-primary-bg)] text-[var(--ig-primary-text)]">

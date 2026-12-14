@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { useApp } from "@/context/AppContext";
+import { useModalEffect } from "@/hooks/useModalEffect";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import { IgSwitch } from "@/components/settings/IgSwitch";
 import {
@@ -41,7 +42,7 @@ const DEFAULT_ADJ: Adjustments = {
   sepia: 0,
 };
 
-const QUICK_EMOJIS = ["❤️", "🔥", "✨", "😍", "🤍", "🎀", "🥹", "👏", "🫶", "🖤", "🌸", "💫"];
+const QUICK_EMOJIS = ["❤️", "🔥", "✨", "😍", "🤍", "🎀", "😊", "👏", "🙌", "🖤", "🌸", "💫"];
 
 const STORY_GRADIENTS = [
   "linear-gradient(135deg, #0c1014 0%, #1c222b 100%)",
@@ -117,14 +118,7 @@ export function CreatePostModal() {
     }
   }, [createModalOpen, createModalMode]);
 
-  useEffect(() => {
-    if (!createModalOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeCreateModal();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [createModalOpen, closeCreateModal]);
+  useModalEffect(createModalOpen, closeCreateModal);
 
   if (!createModalOpen || !user) return null;
 
@@ -283,20 +277,20 @@ export function CreatePostModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-center justify-center p-0 md:p-4"
+      className="fixed inset-0 z-[60] bg-[var(--ig-overlay)] flex items-center justify-center p-0 md:p-4"
       onClick={closeCreateModal}
     >
       <button
         type="button"
         onClick={closeCreateModal}
         aria-label={t.feed.cancel}
-        className="hidden md:block fixed top-4 right-5 text-white hover:opacity-75 p-2 z-50"
+        className="hidden md:block fixed top-4 right-5 text-white hover:opacity-75 p-2 z-[60]"
       >
         <CloseIcon size={24} />
       </button>
 
       <div
-        className={`rounded-none md:rounded-[16px] bg-[var(--ig-elevated-bg)] border-0 md:border border-[var(--ig-subtle-border)] overflow-hidden flex flex-col transition-all duration-200 ${
+        className={`rounded-none md:rounded-[16px] bg-[var(--ig-elevated-bg)] border-0 md:border border-[var(--ig-subtle-border)] overflow-hidden flex flex-col transition-all duration-200 ios-safe-pt ios-safe-pb md:pt-0 md:pb-0 ${
           step <= 2
             ? "w-full h-[100dvh] md:max-w-[608px] md:h-[651px]"
             : "w-full h-[100dvh] md:max-w-[940px] md:h-[651px]"

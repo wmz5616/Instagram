@@ -234,7 +234,7 @@ export function Sidebar() {
                 }`}
             >
               <UserAvatar
-                src={user?.avatarUrl || "/uploads/seed/avatars/jennie.jpg"}
+                src={user?.avatarUrl || ""}
                 alt={user?.username || t.nav.profile}
                 size={24}
               />

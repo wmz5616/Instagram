@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { useApp } from "@/context/AppContext";
+import { useModalEffect } from "@/hooks/useModalEffect";
 import { fmt } from "@/i18n";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import {
@@ -68,14 +69,7 @@ export function SharePostModal({ post, onClose }: SharePostModalProps) {
       .catch(() => { });
   }, [post, query, user?.id]);
 
-  useEffect(() => {
-    if (!post) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [post, onClose]);
+  useModalEffect(Boolean(post), onClose);
 
   if (!post) return null;
 
@@ -164,7 +158,7 @@ export function SharePostModal({ post, onClose }: SharePostModalProps) {
     },
     {
       key: "email",
-      label: "Email",
+      label: t.shareModal.email,
       icon: <EmailIcon size={22} />,
       onClick: () => {
         window.location.href = `mailto:?subject=Instagram&body=${encodeURIComponent(postUrl)}`;
@@ -194,11 +188,11 @@ export function SharePostModal({ post, onClose }: SharePostModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-end md:items-center justify-center p-0 md:p-4"
+      className="fixed inset-0 z-[60] bg-[var(--ig-overlay)] flex items-end md:items-center justify-center p-0 md:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full md:max-w-[548px] max-h-[85vh] md:max-h-[780px] rounded-t-[24px] md:rounded-[24px] bg-[var(--ig-elevated-bg)] border-t md:border border-[var(--ig-subtle-border)] overflow-hidden flex flex-col"
+        className="w-full md:max-w-[548px] max-h-[85vh] md:max-h-[780px] rounded-t-[24px] md:rounded-[24px] bg-[var(--ig-elevated-bg)] border-t md:border border-[var(--ig-subtle-border)] overflow-hidden flex flex-col ios-safe-pb md:pb-0"
         style={{ boxShadow: "var(--ig-shadow)" }}
         onClick={(e) => e.stopPropagation()}
       >

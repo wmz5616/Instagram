@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
+import { handlePrismaRouteError, readJsonBody } from "@/lib/security";
 
 const actionSchema = z.object({
   action: z.enum(["accept", "delete", "block", "hide"]),
@@ -19,7 +20,7 @@ export async function POST(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const parsed = actionSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid action" }, { status: 400 });
@@ -89,12 +90,33 @@ export async function POST(
 
     if (action === "block") {
       const otherIds = conv.participants.filter((p) => p.userId !== userId).map((p) => p.userId);
-      for (const otherId of otherIds) {
-        await prisma.blockedUser.upsert({
-          where: { blockerId_blockedId: { blockerId: userId, blockedId: otherId } },
-          update: {},
-          create: { blockerId: userId, blockedId: otherId },
-        });
+      // Only block the peer in 1-to-1 chats; for groups just leave the group without mass-blocking unrelated members
+      const targetsToBlock = !conv.isGroup ? otherIds.slice(0, 1) : [];
+      if (targetsToBlock.length > 0) {
+        const targetId = targetsToBlock[0];
+        await prisma.$transaction([
+          prisma.blockedUser.upsert({
+            where: { blockerId_blockedId: { blockerId: userId, blockedId: targetId } },
+            update: {},
+            create: { blockerId: userId, blockedId: targetId },
+          }),
+          prisma.follow.deleteMany({
+            where: {
+              OR: [
+                { followerId: userId, followingId: targetId },
+                { followerId: targetId, followingId: userId },
+              ],
+            },
+          }),
+          prisma.closeFriend.deleteMany({
+            where: {
+              OR: [
+                { userId, friendId: targetId },
+                { userId: targetId, friendId: userId },
+              ],
+            },
+          }),
+        ]);
       }
     }
 
@@ -124,7 +146,6 @@ export async function POST(
 
     return NextResponse.json({ ok: true, action });
   } catch (err) {
-    console.error("POST /api/conversations/[id]/request error:", err);
-    return NextResponse.json({ error: "Failed to process request action" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to process request action");
   }
 }

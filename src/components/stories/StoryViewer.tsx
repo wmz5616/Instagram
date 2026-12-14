@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useApp } from "@/context/AppContext";
 import { fmt } from "@/i18n";
@@ -13,6 +13,8 @@ import {
   HeartIcon,
   ShareIcon,
   VerifiedBadgeIcon,
+  AudioOnIcon,
+  AudioOffIcon,
 } from "@/components/icons/InstagramIcons";
 import { formatRelativeTime } from "@/lib/format";
 import type { StoryGroupDTO } from "@/types/instagram";
@@ -35,9 +37,11 @@ export function StoryViewer({
   const [storyIdx, setStoryIdx] = useState(0);
   const [progress, setProgress] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [muted, setMuted] = useState(true);
   const [replyText, setReplyText] = useState("");
   const [replySent, setReplySent] = useState(false);
   const [likedMap, setLikedMap] = useState<Record<string, boolean>>({});
+  const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const currentGroup = groups[groupIdx];
   const currentStory = currentGroup?.stories[storyIdx];
@@ -76,8 +80,19 @@ export function StoryViewer({
     if (!currentStory || !user) return;
     fetch(`/api/stories/${currentStory.id}/view`, { method: "POST" })
       .then(() => onStoryUpdated())
-      .catch(() => {});
+      .catch(() => { });
   }, [currentStory?.id, user]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const vid = videoRef.current;
+    if (!vid) return;
+    vid.muted = muted;
+    if (paused) {
+      vid.pause();
+    } else {
+      vid.play().catch(() => { });
+    }
+  }, [paused, muted, currentStory?.id]);
 
   useEffect(() => {
     if (paused || !currentStory) return;
@@ -154,7 +169,7 @@ export function StoryViewer({
   const nextGroup = groupIdx < groups.length - 1 ? groups[groupIdx + 1] : null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#1a1a1a] flex items-center justify-center select-none">
+    <div className="fixed inset-0 z-[60] bg-[#1a1a1a] flex items-center justify-center select-none">
       <div className="hidden md:block fixed top-5 left-6 text-white z-20">
         <InstagramWordmark height={30} />
       </div>
@@ -180,11 +195,21 @@ export function StoryViewer({
               }}
               className="relative w-[170px] h-[300px] rounded-xl overflow-hidden opacity-60 hover:opacity-80 transition-opacity"
             >
-              <img
-                src={prevGroup.stories[0]?.mediaUrl}
-                alt={prevGroup.user.username}
-                className="w-full h-full object-cover"
-              />
+              {prevGroup.stories[0]?.mediaType === "VIDEO" ? (
+                <video
+                  src={prevGroup.stories[0]?.mediaUrl}
+                  muted
+                  playsInline
+                  preload="metadata"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <img
+                  src={prevGroup.stories[0]?.mediaUrl}
+                  alt={prevGroup.user.username}
+                  className="w-full h-full object-cover"
+                />
+              )}
               <div className="absolute inset-0 bg-black/45 flex flex-col items-center justify-center gap-2 text-white">
                 <UserAvatar
                   src={prevGroup.user.avatarUrl}
@@ -213,9 +238,10 @@ export function StoryViewer({
         <div className="relative w-full md:max-w-[420px] h-[100dvh] md:h-[92vh] md:max-h-[780px] rounded-none md:rounded-xl overflow-hidden bg-black shadow-2xl flex flex-col">
           {currentStory.mediaType === "VIDEO" ? (
             <video
+              ref={videoRef}
               src={currentStory.mediaUrl}
               autoPlay
-              muted
+              muted={muted}
               playsInline
               loop
               className="w-full h-full object-cover"
@@ -228,7 +254,10 @@ export function StoryViewer({
             />
           )}
 
-          <div className="absolute top-0 left-0 right-0 p-3.5 bg-gradient-to-b from-black/70 via-black/30 to-transparent z-10">
+          <div
+            className="absolute top-0 left-0 right-0 px-3.5 pb-3.5 bg-gradient-to-b from-black/70 via-black/30 to-transparent z-10"
+            style={{ paddingTop: "calc(14px + env(safe-area-inset-top, 0px))" }}
+          >
             <div className="flex gap-1 mb-3">
               {currentGroup.stories.map((st, idx) => (
                 <div
@@ -242,8 +271,8 @@ export function StoryViewer({
                         idx < storyIdx
                           ? "100%"
                           : idx === storyIdx
-                          ? `${progress}%`
-                          : "0%",
+                            ? `${progress}%`
+                            : "0%",
                     }}
                   />
                 </div>
@@ -271,6 +300,16 @@ export function StoryViewer({
               </Link>
 
               <div className="flex items-center gap-2 shrink-0">
+                {currentStory.mediaType === "VIDEO" && (
+                  <button
+                    type="button"
+                    onClick={() => setMuted((m) => !m)}
+                    aria-label={muted ? "Unmute" : "Mute"}
+                    className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center"
+                  >
+                    {muted ? <AudioOffIcon size={15} /> : <AudioOnIcon size={15} />}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setPaused((p) => !p)}
@@ -299,7 +338,10 @@ export function StoryViewer({
             <div className="w-1/3 h-full cursor-pointer" onClick={goNext} />
           </div>
 
-          <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/80 via-black/35 to-transparent z-20">
+          <div
+            className="absolute bottom-0 left-0 right-0 px-4 pt-4 bg-gradient-to-t from-black/80 via-black/35 to-transparent z-20"
+            style={{ paddingBottom: "calc(16px + env(safe-area-inset-bottom, 0px))" }}
+          >
             {currentStory.caption && (
               <p className="text-white text-sm text-center mb-3 drop-shadow">
                 {currentStory.caption}
@@ -368,11 +410,21 @@ export function StoryViewer({
               }}
               className="relative w-[170px] h-[300px] rounded-xl overflow-hidden opacity-60 hover:opacity-80 transition-opacity"
             >
-              <img
-                src={nextGroup.stories[0]?.mediaUrl}
-                alt={nextGroup.user.username}
-                className="w-full h-full object-cover"
-              />
+              {nextGroup.stories[0]?.mediaType === "VIDEO" ? (
+                <video
+                  src={nextGroup.stories[0]?.mediaUrl}
+                  muted
+                  playsInline
+                  preload="metadata"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <img
+                  src={nextGroup.stories[0]?.mediaUrl}
+                  alt={nextGroup.user.username}
+                  className="w-full h-full object-cover"
+                />
+              )}
               <div className="absolute inset-0 bg-black/45 flex flex-col items-center justify-center gap-2 text-white">
                 <UserAvatar
                   src={nextGroup.user.avatarUrl}

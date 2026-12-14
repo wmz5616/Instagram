@@ -35,7 +35,7 @@ export default function SinglePostPage() {
   return (
     <div className="w-full max-w-[520px] mx-auto px-0 md:px-4 pt-0 md:pt-8 pb-8">
       {/* Official 44px Mobile Post Header */}
-      <header className="md:hidden sticky top-0 z-20 h-[44px] px-4 bg-[var(--ig-primary-bg)] flex items-center justify-between">
+      <header className="md:hidden sticky top-0 z-20 min-h-[44px] ios-safe-pt px-4 bg-[var(--ig-primary-bg)] border-b border-[var(--ig-separator)] flex items-center justify-between">
         <button
           type="button"
           onClick={() => router.back()}
@@ -53,7 +53,7 @@ export default function SinglePostPage() {
           <div className="aspect-square rounded ig-skeleton" />
         </div>
       ) : (
-        <FeedPostCard post={post} />
+        <FeedPostCard post={post} onDeleted={() => router.push("/")} />
       )}
     </div>
   );

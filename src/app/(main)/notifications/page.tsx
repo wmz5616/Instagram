@@ -179,7 +179,7 @@ export default function NotificationsPage() {
   return (
     <div className="w-full max-w-[600px] mx-auto pb-8">
       {/* Official 44px Top Header: < | centered 通知 */}
-      <header className="sticky top-0 z-20 h-[44px] px-4 bg-[var(--ig-primary-bg)] flex items-center justify-between">
+      <header className="sticky top-0 z-20 min-h-[44px] ios-safe-pt px-4 bg-[var(--ig-primary-bg)] flex items-center justify-between">
         <button
           type="button"
           onClick={() => router.back()}
@@ -226,6 +226,15 @@ export default function NotificationsPage() {
             </section>
           )}
 
+          {todayItems.length === 0 && earlierItems.length === 0 && (
+            <div className="flex flex-col items-center justify-center py-10 px-6 text-center">
+              <p className="font-semibold text-[15px] mb-1">{t.notifications.emptyTitle}</p>
+              <p className="text-[14px] text-[var(--ig-secondary-text)]">
+                {t.notifications.emptyDesc}
+              </p>
+            </div>
+          )}
+
           {/* Official "为你推荐" Section */}
           {suggestions.length > 0 && (
             <section>
@@ -244,14 +253,14 @@ export default function NotificationsPage() {
                     >
                       <UserAvatar src={s.avatarUrl} alt={s.username} size={44} />
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1 text-[15px] font-semibold leading-[19px] truncate">
+                        <div className="flex items-center gap-1 text-[15px] font-semibold leading-[20px] truncate">
                           <span className="truncate">{s.username}</span>
                           {s.isVerified && <VerifiedBadgeIcon size={13} className="shrink-0" />}
                         </div>
-                        <div className="text-[14px] text-[var(--ig-secondary-text)] leading-[18px] truncate">
+                        <div className="text-[14px] text-[var(--ig-secondary-text)] leading-[20px] truncate">
                           {s.fullName}
                         </div>
-                        <div className="text-[12px] text-[var(--ig-secondary-text)] leading-[16px] truncate">
+                        <div className="text-[12px] text-[var(--ig-secondary-text)] leading-[18px] truncate">
                           {getSuggestionSubtitle(s)}
                         </div>
                       </div>

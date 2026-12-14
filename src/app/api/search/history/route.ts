@@ -1,6 +1,14 @@
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
+import { handlePrismaRouteError, readJsonBody } from "@/lib/security";
+
+const searchHistorySchema = z.object({
+  query: z.string().trim().min(1).max(100),
+  targetId: z.string().max(64).optional().nullable(),
+  type: z.enum(["user", "hashtag", "text"]).default("user"),
+});
 
 export async function GET() {
   try {
@@ -41,8 +49,7 @@ export async function GET() {
 
     return NextResponse.json({ history });
   } catch (err) {
-    console.error("GET /api/search/history error:", err);
-    return NextResponse.json({ error: "Failed to load search history" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to load search history");
   }
 }
 
@@ -53,28 +60,30 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { query, targetId, type } = await req.json();
-    if (!query || typeof query !== "string") {
-      return NextResponse.json({ error: "query required" }, { status: 400 });
+    const body = await readJsonBody(req);
+    const parsed = searchHistorySchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Invalid search history payload" }, { status: 400 });
     }
 
+    const { query, targetId, type } = parsed.data;
+
     await prisma.searchHistory.deleteMany({
-      where: { userId, query, type: type || "user" },
+      where: { userId, query, type },
     });
 
     const item = await prisma.searchHistory.create({
       data: {
         userId,
-        query: query.trim(),
+        query,
         targetId: targetId || null,
-        type: type || "user",
+        type,
       },
     });
 
     return NextResponse.json({ item }, { status: 201 });
   } catch (err) {
-    console.error("POST /api/search/history error:", err);
-    return NextResponse.json({ error: "Failed to save search history" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to save search history");
   }
 }
 
@@ -96,7 +105,6 @@ export async function DELETE(req: Request) {
 
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("DELETE /api/search/history error:", err);
-    return NextResponse.json({ error: "Failed to clear search history" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to clear search history");
   }
 }

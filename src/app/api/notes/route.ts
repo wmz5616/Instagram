@@ -4,6 +4,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import { extractValidNote, getBlockedUserIdSet } from "@/lib/notes";
+import { handlePrismaRouteError, readJsonBody } from "@/lib/security";
 import type { UserNoteDTO, UserSettingsData } from "@/types/instagram";
 
 const noteSchema = z.object({
@@ -95,6 +96,7 @@ export async function GET() {
         }
       : null;
 
+    const followingSet = new Set(followingRows.map((r) => r.following.id));
     const followersSet = new Set(followerRows.map((r) => r.followerId));
     const closeFriendOwners = new Set(closeFriendOfRows.map((r) => r.user.id));
 
@@ -131,7 +133,7 @@ export async function GET() {
       if (active.audience === "close_friends") {
         if (!closeFriendOwners.has(u.id)) continue;
       } else {
-        const iFollowThem = followingRows.some((r) => r.following.id === u.id);
+        const iFollowThem = followingSet.has(u.id);
         const theyFollowMe = followersSet.has(u.id);
         if (!iFollowThem || !theyFollowMe) continue;
       }
@@ -155,8 +157,7 @@ export async function GET() {
 
     return NextResponse.json({ myNote, notes });
   } catch (err) {
-    console.error("GET /api/notes error:", err);
-    return NextResponse.json({ error: "Failed to load notes" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to load notes");
   }
 }
 
@@ -167,7 +168,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const parsed = noteSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json({ error: "Note text must be 1 to 60 characters" }, { status: 400 });

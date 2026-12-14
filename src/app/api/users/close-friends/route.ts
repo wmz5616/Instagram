@@ -2,6 +2,12 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
+import {
+  getBidirectionalBlockedIds,
+  handlePrismaRouteError,
+  isBlockedBetween,
+  readJsonBody,
+} from "@/lib/security";
 
 const toggleSchema = z.object({
   friendId: z.string().min(1),
@@ -17,36 +23,39 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const q = (searchParams.get("q") || "").trim();
 
-    const [closeRows, candidates] = await Promise.all([
+    const [closeRows, blockedSet] = await Promise.all([
       prisma.closeFriend.findMany({
         where: { userId },
         select: { friendId: true },
       }),
-      prisma.user.findMany({
-        where: {
-          id: { not: userId },
-          ...(q
-            ? {
-                OR: [
-                  { username: { contains: q } },
-                  { fullName: { contains: q } },
-                ],
-              }
-            : {}),
-        },
-        select: {
-          id: true,
-          username: true,
-          fullName: true,
-          avatarUrl: true,
-          isVerified: true,
-        },
-        orderBy: { username: "asc" },
-        take: 50,
-      }),
+      getBidirectionalBlockedIds(userId),
     ]);
 
-    const closeSet = new Set(closeRows.map((r) => r.friendId));
+    const excludeIds = Array.from(new Set([userId, ...blockedSet]));
+    const candidates = await prisma.user.findMany({
+      where: {
+        id: { notIn: excludeIds },
+        ...(q
+          ? {
+              OR: [
+                { username: { contains: q } },
+                { fullName: { contains: q } },
+              ],
+            }
+          : {}),
+      },
+      select: {
+        id: true,
+        username: true,
+        fullName: true,
+        avatarUrl: true,
+        isVerified: true,
+      },
+      orderBy: { username: "asc" },
+      take: 50,
+    });
+
+    const closeSet = new Set(closeRows.map((r) => r.friendId).filter((id) => !blockedSet.has(id)));
     const users = candidates
       .map((u) => ({
         ...u,
@@ -59,8 +68,7 @@ export async function GET(req: Request) {
       closeFriendCount: closeSet.size,
     });
   } catch (err) {
-    console.error("GET /api/users/close-friends error:", err);
-    return NextResponse.json({ error: "Failed to load close friends" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to load close friends");
   }
 }
 
@@ -71,10 +79,21 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const parsed = toggleSchema.safeParse(body);
     if (!parsed.success || parsed.data.friendId === userId) {
       return NextResponse.json({ error: "Invalid friendId" }, { status: 400 });
+    }
+
+    const [target, blocked] = await Promise.all([
+      prisma.user.findUnique({ where: { id: parsed.data.friendId }, select: { id: true } }),
+      isBlockedBetween(userId, parsed.data.friendId),
+    ]);
+    if (!target) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+    if (blocked) {
+      return NextResponse.json({ error: "Cannot add blocked user" }, { status: 403 });
     }
 
     const existing = await prisma.closeFriend.findUnique({
@@ -100,7 +119,6 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ isCloseFriend: true });
   } catch (err) {
-    console.error("POST /api/users/close-friends error:", err);
-    return NextResponse.json({ error: "Failed to toggle close friend" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to toggle close friend");
   }
 }

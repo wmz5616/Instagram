@@ -19,6 +19,7 @@ import {
   type Messages,
 } from "@/i18n";
 import { findOfficialLanguage } from "@/lib/settings-catalog";
+import { detectClientPlatform } from "@/lib/platform";
 
 export interface CurrentUser extends UserSummary {
   email: string;
@@ -30,6 +31,7 @@ type DrawerType = null | "search" | "notifications";
 interface AppContextValue {
   user: CurrentUser | null;
   authLoading: boolean;
+  isIOS: boolean;
   theme: "light" | "dark";
   toggleTheme: () => void;
   setTheme: (theme: "light" | "dark") => void;
@@ -69,13 +71,45 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-export function AppProvider({ children }: { children: React.ReactNode }) {
+function writePrefCookie(name: string, value: string) {
+  try {
+    document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=31536000; SameSite=Lax`;
+  } catch {
+    // ignore cookie write errors
+  }
+}
+
+interface AppProviderProps {
+  children: React.ReactNode;
+  initialTheme?: "light" | "dark";
+  initialLocale?: Locale;
+  initialLanguageCode?: string;
+  initialPlatform?: "ios" | "web";
+}
+
+export function AppProvider({
+  children,
+  initialTheme = "dark",
+  initialLocale = DEFAULT_LOCALE,
+  initialLanguageCode = DEFAULT_LOCALE,
+  initialPlatform = "web",
+}: AppProviderProps) {
   const router = useRouter();
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [theme, setThemeState] = useState<"light" | "dark">("dark");
-  const [locale, setLocaleState] = useState<Locale>(DEFAULT_LOCALE);
-  const [languageCode, setLanguageCodeState] = useState<string>(DEFAULT_LOCALE);
+  const [isIOS, setIsIOS] = useState(initialPlatform === "ios");
+  const [theme, setThemeState] = useState<"light" | "dark">(initialTheme);
+  const [locale, setLocaleState] = useState<Locale>(initialLocale);
+  const [languageCode, setLanguageCodeState] = useState<string>(initialLanguageCode);
+
+  useEffect(() => {
+    const platform = detectClientPlatform();
+    const ios = platform === "ios";
+    setIsIOS(ios);
+    if (typeof document !== "undefined") {
+      document.documentElement.setAttribute("data-platform", platform);
+    }
+  }, []);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [activeDrawer, setActiveDrawer] = useState<DrawerType>(null);
@@ -89,12 +123,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const messageListenersRef = useRef(
     new Set<(data: { conversationId: string; message: MessageDTO }) => void>()
   );
+  const prefWriteSeqRef = useRef(0);
 
   const applyTheme = useCallback((next: "light" | "dark") => {
     setThemeState(next);
     if (typeof document !== "undefined") {
       document.documentElement.setAttribute("data-theme", next);
-      localStorage.setItem("ig-theme", next);
+      try {
+        localStorage.setItem("ig-theme", next);
+      } catch {
+        // ignore storage errors
+      }
+      writePrefCookie("ig_theme", next);
     }
   }, []);
 
@@ -104,12 +144,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setLanguageCodeState(code);
     if (typeof document !== "undefined") {
       document.documentElement.lang = code;
-      localStorage.setItem("ig-locale", next);
-      localStorage.setItem("ig-language-code", code);
+      try {
+        localStorage.setItem("ig-locale", next);
+        localStorage.setItem("ig-language-code", code);
+      } catch {
+        // ignore storage errors
+      }
+      writePrefCookie("ig_locale", next);
+      writePrefCookie("ig_lang", code);
+    }
+  }, []);
+
+  const applyReduceMotion = useCallback((reduce: boolean) => {
+    if (typeof document !== "undefined") {
+      if (reduce) {
+        document.documentElement.setAttribute("data-reduce-motion", "true");
+      } else {
+        document.documentElement.removeAttribute("data-reduce-motion");
+      }
+      try {
+        localStorage.setItem("ig-reduce-motion", reduce ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
     }
   }, []);
 
   const refreshMe = useCallback(async () => {
+    const seqAtStart = prefWriteSeqRef.current;
     try {
       const res = await fetch("/api/auth/me", { cache: "no-store" });
       if (res.ok) {
@@ -117,12 +179,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setUser(data.user ?? null);
         setUnreadNotifications(data.unreadNotifications ?? 0);
         setUnreadMessages(data.unreadMessages ?? 0);
-        if (data.user?.themePreference === "dark" || data.user?.themePreference === "light") {
-          applyTheme(data.user.themePreference);
-        }
-        if (data.user?.languagePreference) {
-          const langItem = findOfficialLanguage(data.user.languagePreference);
-          applyLocale(langItem.appLocale, langItem.code);
+        // Only apply server preferences if no newer local write happened while /api/auth/me was in-flight
+        if (seqAtStart === prefWriteSeqRef.current) {
+          if (data.user?.themePreference === "dark" || data.user?.themePreference === "light") {
+            applyTheme(data.user.themePreference);
+          }
+          if (data.user?.languagePreference) {
+            const langItem = findOfficialLanguage(data.user.languagePreference);
+            applyLocale(langItem.appLocale, langItem.code);
+          }
+          if (data.user?.settingsJson && typeof data.user.settingsJson === "object") {
+            applyReduceMotion(Boolean((data.user.settingsJson as Record<string, unknown>).reduceMotion));
+          }
         }
       }
     } catch {
@@ -130,25 +198,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setAuthLoading(false);
     }
-  }, [applyTheme, applyLocale]);
+  }, [applyTheme, applyLocale, applyReduceMotion]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const savedTheme = localStorage.getItem("ig-theme");
-      if (savedTheme === "dark" || savedTheme === "light") {
-        applyTheme(savedTheme);
-      }
-      const savedLangCode = localStorage.getItem("ig-language-code");
-      const savedLocale = localStorage.getItem("ig-locale");
-      if (savedLangCode) {
-        const langItem = findOfficialLanguage(savedLangCode);
-        applyLocale(langItem.appLocale, langItem.code);
-      } else if (isValidLocale(savedLocale)) {
-        applyLocale(savedLocale, savedLocale);
+      try {
+        const savedTheme = localStorage.getItem("ig-theme");
+        if (savedTheme === "dark" || savedTheme === "light") {
+          applyTheme(savedTheme);
+        }
+        const savedLangCode = localStorage.getItem("ig-language-code");
+        const savedLocale = localStorage.getItem("ig-locale");
+        if (savedLangCode) {
+          const langItem = findOfficialLanguage(savedLangCode);
+          applyLocale(langItem.appLocale, langItem.code);
+        } else if (isValidLocale(savedLocale)) {
+          applyLocale(savedLocale, savedLocale);
+        }
+        const savedReduceMotion = localStorage.getItem("ig-reduce-motion");
+        if (savedReduceMotion === "1") {
+          applyReduceMotion(true);
+        }
+      } catch {
+        // ignore storage access errors
       }
     }
     refreshMe();
-  }, [applyTheme, applyLocale, refreshMe]);
+  }, [applyTheme, applyLocale, applyReduceMotion, refreshMe]);
 
   // SSE Realtime connection
   useEffect(() => {
@@ -176,12 +252,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const setTheme = useCallback(
     (next: "light" | "dark") => {
+      prefWriteSeqRef.current += 1;
       applyTheme(next);
+      setUser((prev) => (prev ? { ...prev, themePreference: next } : prev));
       if (user) {
         fetch("/api/users/profile", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ themePreference: next }),
+          keepalive: true,
         }).catch(() => {});
       }
     },
@@ -194,6 +273,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const setLocale = useCallback(
     (next: Locale) => {
+      prefWriteSeqRef.current += 1;
       applyLocale(next, next);
       if (user) {
         setUser((prev) => (prev ? { ...prev, languagePreference: next } : prev));
@@ -201,6 +281,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ languagePreference: next }),
+          keepalive: true,
         }).catch(() => {});
       }
     },
@@ -209,6 +290,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const setLanguageCode = useCallback(
     (code: string) => {
+      prefWriteSeqRef.current += 1;
       const langItem = findOfficialLanguage(code);
       applyLocale(langItem.appLocale, langItem.code);
       if (user) {
@@ -217,6 +299,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ languagePreference: langItem.code }),
+          keepalive: true,
         }).catch(() => {});
       }
     },
@@ -304,6 +387,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         authLoading,
+        isIOS,
         theme,
         toggleTheme,
         setTheme,

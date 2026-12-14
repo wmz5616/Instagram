@@ -198,7 +198,7 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
               )}
             </div>
             {post.location && (
-              <div className="text-[13px] text-[var(--ig-secondary-text)] leading-[16px] truncate">
+              <div className="text-[13px] text-[var(--ig-secondary-text)] leading-[18px] truncate">
                 {post.location}
               </div>
             )}
@@ -478,7 +478,7 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
       )}
 
       {noticeText && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-[10px] bg-[var(--ig-menu-bg)] text-[var(--ig-primary-text)] text-[14px] font-medium shadow-lg border border-[var(--ig-subtle-border)]">
+        <div className="fixed bottom-[calc(84px+env(safe-area-inset-bottom,0px))] md:bottom-6 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-[10px] bg-[var(--ig-menu-bg)] text-[var(--ig-primary-text)] text-[14px] font-medium shadow-lg border border-[var(--ig-subtle-border)]">
           {noticeText}
         </div>
       )}

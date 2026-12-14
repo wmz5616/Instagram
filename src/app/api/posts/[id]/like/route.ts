@@ -3,6 +3,7 @@ import { NotificationType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import { emitRealtimeEvent } from "@/lib/realtime";
+import { canAccessUserContent, handlePrismaRouteError } from "@/lib/security";
 
 export async function POST(
   _req: Request,
@@ -23,6 +24,11 @@ export async function POST(
       return NextResponse.json({ error: "Post not found" }, { status: 404 });
     }
 
+    const access = await canAccessUserContent(userId, post.authorId);
+    if (!access.allowed) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
     const existing = await prisma.like.findUnique({
       where: { userId_postId: { userId, postId } },
     });
@@ -36,26 +42,36 @@ export async function POST(
       isLiked = true;
 
       if (post.authorId !== userId) {
-        const notif = await prisma.notification.create({
-          data: {
+        const existingNotif = await prisma.notification.findFirst({
+          where: {
             recipientId: post.authorId,
             actorId: userId,
             type: NotificationType.LIKE,
             postId,
           },
+          select: { id: true },
         });
-        emitRealtimeEvent({
-          type: "notification",
-          recipientId: post.authorId,
-          payload: { id: notif.id, type: "LIKE", postId },
-        });
+        if (!existingNotif) {
+          const notif = await prisma.notification.create({
+            data: {
+              recipientId: post.authorId,
+              actorId: userId,
+              type: NotificationType.LIKE,
+              postId,
+            },
+          });
+          emitRealtimeEvent({
+            type: "notification",
+            recipientId: post.authorId,
+            payload: { id: notif.id, type: "LIKE", postId },
+          });
+        }
       }
     }
 
     const likeCount = await prisma.like.count({ where: { postId } });
     return NextResponse.json({ isLiked, likeCount });
   } catch (err) {
-    console.error("POST /api/posts/[id]/like error:", err);
-    return NextResponse.json({ error: "Failed to toggle like" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to toggle like");
   }
 }

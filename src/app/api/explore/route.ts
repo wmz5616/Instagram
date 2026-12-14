@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import { serializePosts } from "@/lib/serializers";
+import { getBidirectionalBlockedIds, handlePrismaRouteError } from "@/lib/security";
 
 export async function GET(req: Request) {
   try {
@@ -9,16 +10,28 @@ export async function GET(req: Request) {
     const tag = searchParams.get("tag")?.trim().toLowerCase();
     const currentUserId = await getCurrentUserId();
 
+    const blockedSet = await getBidirectionalBlockedIds(currentUserId);
+    const blockedIds = Array.from(blockedSet);
+
+    const visibilityFilter = {
+      ...(blockedIds.length > 0 ? { authorId: { notIn: blockedIds } } : {}),
+      OR: [
+        { author: { isPrivate: false } },
+        ...(currentUserId ? [{ authorId: currentUserId }] : []),
+      ],
+    };
+
     const rows = await prisma.post.findMany({
       where: tag
         ? {
+            ...visibilityFilter,
             hashtags: {
               some: {
                 hashtag: { name: tag },
               },
             },
           }
-        : {},
+        : visibilityFilter,
       orderBy: [{ likes: { _count: "desc" } }, { createdAt: "desc" }],
       take: 45,
       select: { id: true },
@@ -48,7 +61,6 @@ export async function GET(req: Request) {
       })),
     });
   } catch (err) {
-    console.error("GET /api/explore error:", err);
-    return NextResponse.json({ error: "Failed to load explore" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to load explore");
   }
 }

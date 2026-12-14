@@ -4,6 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import { serializePosts, getActiveStoryUserMap } from "@/lib/serializers";
 import { getVisibleNoteForViewer } from "@/lib/notes";
+import {
+  handlePrismaRouteError,
+  isBlockedBetween,
+  safeDecodeURIComponent,
+} from "@/lib/security";
 
 export async function GET(
   _req: Request,
@@ -11,10 +16,14 @@ export async function GET(
 ) {
   try {
     const { username } = await context.params;
+    const decodedUsername = safeDecodeURIComponent(username);
+    if (!decodedUsername) {
+      return NextResponse.json({ error: "Invalid username" }, { status: 400 });
+    }
     const currentUserId = await getCurrentUserId();
 
     const user = await prisma.user.findUnique({
-      where: { username: decodeURIComponent(username) },
+      where: { username: decodedUsername },
       select: {
         id: true,
         username: true,
@@ -42,9 +51,16 @@ export async function GET(
 
     const isSelf = currentUserId === user.id;
 
-    const [followRow, storyMap, userPostRows, savedRows, myFollowRows, activeNote] = await Promise.all([
+    if (currentUserId && !isSelf) {
+      const blocked = await isBlockedBetween(currentUserId, user.id);
+      if (blocked) {
+        return NextResponse.json({ error: "User not found" }, { status: 404 });
+      }
+    }
+
+    const followRow =
       currentUserId && !isSelf
-        ? prisma.follow.findUnique({
+        ? await prisma.follow.findUnique({
             where: {
               followerId_followingId: {
                 followerId: currentUserId,
@@ -52,13 +68,21 @@ export async function GET(
               },
             },
           })
-        : Promise.resolve(null),
-      getActiveStoryUserMap([user.id], currentUserId),
-      prisma.post.findMany({
-        where: { authorId: user.id },
-        orderBy: { createdAt: "desc" },
-        select: { id: true, type: true },
-      }),
+        : null;
+
+    const canViewContent = isSelf || !user.isPrivate || Boolean(followRow);
+
+    const [storyMap, userPostRows, savedRows, myFollowRows, activeNote] = await Promise.all([
+      canViewContent
+        ? getActiveStoryUserMap([user.id], currentUserId)
+        : Promise.resolve(new Map<string, { hasActive: boolean; hasUnread: boolean }>()),
+      canViewContent
+        ? prisma.post.findMany({
+            where: { authorId: user.id },
+            orderBy: { createdAt: "desc" },
+            select: { id: true, type: true },
+          })
+        : Promise.resolve([]),
       isSelf
         ? prisma.bookmark.findMany({
             where: { userId: user.id },
@@ -72,10 +96,12 @@ export async function GET(
             select: { followingId: true },
           })
         : Promise.resolve([]),
-      getVisibleNoteForViewer({
-        viewerId: currentUserId,
-        targetUser: user,
-      }),
+      canViewContent
+        ? getVisibleNoteForViewer({
+            viewerId: currentUserId,
+            targetUser: user,
+          })
+        : Promise.resolve(null),
     ]);
 
     let mutualFollowers: { username: string; avatarUrl: string }[] = [];
@@ -116,6 +142,7 @@ export async function GET(
         avatarUrl: user.avatarUrl,
         isVerified: user.isVerified,
         isPrivate: user.isPrivate,
+        isPrivateRestricted: !canViewContent,
         isSelf,
         isFollowing: Boolean(followRow),
         hasActiveStory: storyInfo?.hasActive ?? false,
@@ -131,7 +158,6 @@ export async function GET(
       saved,
     });
   } catch (err) {
-    console.error("GET /api/users/[username] error:", err);
-    return NextResponse.json({ error: "Failed to load profile" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to load profile");
   }
 }

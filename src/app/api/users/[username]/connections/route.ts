@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
+import {
+  canAccessUserContent,
+  getBidirectionalBlockedIds,
+  handlePrismaRouteError,
+  safeDecodeURIComponent,
+} from "@/lib/security";
 
 export async function GET(
   req: Request,
@@ -8,22 +14,33 @@ export async function GET(
 ) {
   try {
     const { username } = await context.params;
+    const decodedUsername = safeDecodeURIComponent(username);
+    if (!decodedUsername) {
+      return NextResponse.json({ error: "Invalid username" }, { status: 400 });
+    }
     const { searchParams } = new URL(req.url);
     const kind = searchParams.get("type") === "following" ? "following" : "followers";
     const currentUserId = await getCurrentUserId();
 
     const target = await prisma.user.findUnique({
-      where: { username: decodeURIComponent(username) },
+      where: { username: decodedUsername },
       select: { id: true },
     });
     if (!target) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
 
-    const rows =
+    const access = await canAccessUserContent(currentUserId, target.id);
+    if (!access.allowed) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const [blockedSet, rows] = await Promise.all([
+      getBidirectionalBlockedIds(currentUserId),
       kind === "followers"
-        ? await prisma.follow.findMany({
+        ? prisma.follow.findMany({
             where: { followingId: target.id },
+            take: 200,
             include: {
               follower: {
                 select: {
@@ -36,8 +53,9 @@ export async function GET(
               },
             },
           })
-        : await prisma.follow.findMany({
+        : prisma.follow.findMany({
             where: { followerId: target.id },
+            take: 200,
             include: {
               following: {
                 select: {
@@ -49,9 +67,12 @@ export async function GET(
                 },
               },
             },
-          });
+          }),
+    ]);
 
-    const users = rows.map((r) => ("follower" in r ? r.follower : r.following));
+    const users = rows
+      .map((r) => ("follower" in r ? r.follower : r.following))
+      .filter((u) => !blockedSet.has(u.id));
     const userIds = users.map((u) => u.id);
     let followingSet = new Set<string>();
     const activeStoryMap = new Map<string, string[]>();
@@ -112,7 +133,6 @@ export async function GET(
       }),
     });
   } catch (err) {
-    console.error("GET /api/users/[username]/connections error:", err);
-    return NextResponse.json({ error: "Failed to load connections" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to load connections");
   }
 }

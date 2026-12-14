@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useApp } from "@/context/AppContext";
+import { useModalEffect } from "@/hooks/useModalEffect";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import {
   CloseIcon,
@@ -63,14 +64,7 @@ export function NoteComposerModal({
     }
   }, [open, existingNote, viewingPeerNote]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  useModalEffect(open, onClose);
 
   if (!open || !user) return null;
 
@@ -125,7 +119,7 @@ export function NoteComposerModal({
     const isCloseFriendNote = viewingPeerNote.audience === "close_friends";
     return (
       <div
-        className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-end md:items-center justify-center p-0 md:p-4"
+        className="fixed inset-0 z-[60] bg-[var(--ig-overlay)] flex items-end md:items-center justify-center p-0 md:p-4"
         onClick={onClose}
       >
         <div
@@ -199,7 +193,7 @@ export function NoteComposerModal({
   if (mode === "actions" && existingNote) {
     return (
       <div
-        className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-end md:items-center justify-center p-0 md:p-4"
+        className="fixed inset-0 z-[60] bg-[var(--ig-overlay)] flex items-end md:items-center justify-center p-0 md:p-4"
         onClick={onClose}
       >
         <div
@@ -268,11 +262,11 @@ export function NoteComposerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[var(--ig-overlay)] flex items-center justify-center p-0 md:p-4"
+      className="fixed inset-0 z-[60] bg-[var(--ig-overlay)] flex items-center justify-center p-0 md:p-4"
       onClick={onClose}
     >
       <div
-        className="w-full h-[100dvh] md:h-[520px] md:max-w-[440px] rounded-none md:rounded-[16px] bg-[var(--ig-primary-bg)] md:bg-[var(--ig-menu-bg)] border-0 md:border border-[var(--ig-subtle-border)] flex flex-col overflow-hidden"
+        className="w-full h-[100dvh] md:h-[520px] md:max-w-[440px] rounded-none md:rounded-[16px] bg-[var(--ig-primary-bg)] md:bg-[var(--ig-menu-bg)] border-0 md:border border-[var(--ig-subtle-border)] flex flex-col overflow-hidden ios-safe-pt ios-safe-pb md:pt-0 md:pb-0"
         style={{ boxShadow: "var(--ig-shadow)" }}
         onClick={(e) => e.stopPropagation()}
       >

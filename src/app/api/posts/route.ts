@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { PostType, MediaType } from "@prisma/client";
+import { PostType, MediaType, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
 import { serializePosts } from "@/lib/serializers";
 import { extractHashtags } from "@/lib/format";
+import {
+  readJsonBody,
+  isSafeMediaUrl,
+  isSafeCssFilter,
+  getBidirectionalBlockedIds,
+  handlePrismaRouteError,
+} from "@/lib/security";
 
 const createPostSchema = z.object({
   type: z.enum(["POST", "CAROUSEL", "REEL"]).optional(),
@@ -17,14 +24,28 @@ const createPostSchema = z.object({
   media: z
     .array(
       z.object({
-        mediaUrl: z.string().min(1),
-        thumbnailUrl: z.string().nullable().optional(),
+        mediaUrl: z
+          .string()
+          .min(1)
+          .max(500)
+          .refine((u) => isSafeMediaUrl(u), "Invalid media URL"),
+        thumbnailUrl: z
+          .string()
+          .max(500)
+          .nullable()
+          .optional()
+          .refine((u) => !u || isSafeMediaUrl(u), "Invalid thumbnail URL"),
         mediaType: z.enum(["IMAGE", "VIDEO"]).default("IMAGE"),
-        filterCss: z.string().nullable().optional(),
-        altText: z.string().nullable().optional(),
-        width: z.number().optional().default(1080),
-        height: z.number().optional().default(1080),
-        durationSec: z.number().nullable().optional(),
+        filterCss: z
+          .string()
+          .max(200)
+          .nullable()
+          .optional()
+          .refine((css) => isSafeCssFilter(css), "Invalid filter CSS"),
+        altText: z.string().max(300).nullable().optional(),
+        width: z.number().int().min(1).max(10000).optional().default(1080),
+        height: z.number().int().min(1).max(10000).optional().default(1080),
+        durationSec: z.number().min(0).max(3600).nullable().optional(),
       })
     )
     .min(1, "At least one media file is required")
@@ -36,37 +57,62 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const mode = searchParams.get("mode") || "feed"; // "feed" | "following" | "all"
     const cursor = searchParams.get("cursor");
-    const limit = Math.min(30, Math.max(1, Number(searchParams.get("limit") || 12)));
+    const parsedLimit = Number(searchParams.get("limit"));
+    const limit = Number.isFinite(parsedLimit) && parsedLimit > 0
+      ? Math.min(30, Math.max(1, Math.floor(parsedLimit)))
+      : 12;
 
     const currentUserId = await getCurrentUserId();
+    const blockedIds = await getBidirectionalBlockedIds(currentUserId);
+    const blockedArr = Array.from(blockedIds);
 
-    let where: Record<string, unknown> = {};
-    if (mode === "following" && currentUserId) {
+    let followedIds: string[] = [];
+    if (currentUserId) {
       const follows = await prisma.follow.findMany({
         where: { followerId: currentUserId },
         select: { followingId: true },
       });
-      const ids = [currentUserId, ...follows.map((f) => f.followingId)];
-      where = { authorId: { in: ids } };
-    } else if (mode === "feed" && currentUserId) {
-      // Prioritize followed + own posts first, fallback smoothly to all posts if user follows nobody
-      const follows = await prisma.follow.findMany({
-        where: { followerId: currentUserId },
-        select: { followingId: true },
-      });
-      if (follows.length > 0) {
-        const ids = [currentUserId, ...follows.map((f) => f.followingId)];
-        where = { authorId: { in: ids } };
+      followedIds = follows.map((f) => f.followingId).filter((id) => !blockedIds.has(id));
+    }
+
+    const visibilityClause: Prisma.PostWhereInput = currentUserId
+      ? {
+          OR: [
+            { authorId: currentUserId },
+            { authorId: { in: followedIds } },
+            { author: { isPrivate: false } },
+          ],
+        }
+      : { author: { isPrivate: false } };
+
+    const andClauses: Prisma.PostWhereInput[] = [visibilityClause];
+    if (blockedArr.length > 0) {
+      andClauses.push({ authorId: { notIn: blockedArr } });
+    }
+
+    if ((mode === "following" || mode === "feed") && currentUserId) {
+      if (mode === "following" || followedIds.length > 0) {
+        andClauses.push({ authorId: { in: [currentUserId, ...followedIds] } });
       }
     }
 
-    const rows = await prisma.post.findMany({
-      where,
-      take: limit + 1,
-      ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
-      orderBy: { createdAt: "desc" },
-      select: { id: true },
-    });
+    const where: Prisma.PostWhereInput = { AND: andClauses };
+
+    let rows: Array<{ id: string }>;
+    try {
+      rows = await prisma.post.findMany({
+        where,
+        take: limit + 1,
+        ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
+        orderBy: { createdAt: "desc" },
+        select: { id: true },
+      });
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025") {
+        return NextResponse.json({ posts: [], nextCursor: null });
+      }
+      throw e;
+    }
 
     const hasMore = rows.length > limit;
     const pageRows = hasMore ? rows.slice(0, limit) : rows;
@@ -80,8 +126,7 @@ export async function GET(req: Request) {
       nextCursor: hasMore ? pageRows[pageRows.length - 1]?.id : null,
     });
   } catch (err) {
-    console.error("GET /api/posts error:", err);
-    return NextResponse.json({ error: "Failed to load posts" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to load posts");
   }
 }
 
@@ -92,7 +137,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const parsed = createPostSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -137,22 +182,23 @@ export async function POST(req: Request) {
       select: { id: true },
     });
 
-    const hashtags = extractHashtags(data.caption);
+    const hashtags = extractHashtags(data.caption).slice(0, 30);
     for (const name of hashtags) {
       const tag = await prisma.hashtag.upsert({
         where: { name },
         update: {},
         create: { name },
       });
-      await prisma.postHashtag.create({
-        data: { postId: post.id, hashtagId: tag.id },
+      await prisma.postHashtag.upsert({
+        where: { postId_hashtagId: { postId: post.id, hashtagId: tag.id } },
+        update: {},
+        create: { postId: post.id, hashtagId: tag.id },
       });
     }
 
     const [serialized] = await serializePosts([post.id], userId);
     return NextResponse.json({ post: serialized }, { status: 201 });
   } catch (err) {
-    console.error("POST /api/posts error:", err);
-    return NextResponse.json({ error: "Failed to create post" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to create post");
   }
 }

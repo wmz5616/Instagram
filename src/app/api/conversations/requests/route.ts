@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
+import { handlePrismaRouteError } from "@/lib/security";
 import type { UserSettingsData } from "@/types/instagram";
 
 export async function DELETE(req: Request) {
@@ -41,24 +42,41 @@ export async function DELETE(req: Request) {
     const restrictedSet = new Set<string>(
       Array.isArray(settings.restrictedUserIds) ? settings.restrictedUserIds : []
     );
+    const customWords = String(settings.customHiddenWords || "")
+      .split(/[,，\n]/)
+      .map((w) => w.trim().toLowerCase())
+      .filter(Boolean);
 
     const toRemove: string[] = [];
     for (const m of memberships) {
       const conv = m.conversation;
       const otherIds = conv.participants.filter((p) => p.userId !== userId).map((p) => p.userId);
-      const isHidden = hiddenSet.has(conv.id) || otherIds.some((id) => restrictedSet.has(id));
+      const last = conv.messages[0] ?? null;
+      const lastText = (last?.content || "").toLowerCase();
+      const matchesHiddenWord =
+        customWords.length > 0 && customWords.some((w) => lastText.includes(w));
       const mySentCount = await prisma.message.count({
         where: { conversationId: conv.id, senderId: userId },
         take: 1,
       });
-      const isRequest =
-        !isHidden &&
+
+      const isBaseRequest =
         !acceptedSet.has(conv.id) &&
         mySentCount === 0 &&
         !otherIds.some((id) => followingSet.has(id)) &&
-        conv.messages.length > 0;
+        last !== null;
 
-      if ((scope === "hidden" && isHidden) || (scope === "requests" && isRequest)) {
+      let folder: "primary" | "request" | "hidden_request" = "primary";
+      if (hiddenSet.has(conv.id) || otherIds.some((id) => restrictedSet.has(id))) {
+        folder = "hidden_request";
+      } else if (isBaseRequest) {
+        folder = matchesHiddenWord ? "hidden_request" : "request";
+      }
+
+      if (
+        (scope === "hidden" && folder === "hidden_request") ||
+        (scope === "requests" && folder === "request")
+      ) {
         toRemove.push(conv.id);
       }
     }
@@ -67,6 +85,14 @@ export async function DELETE(req: Request) {
       await prisma.conversationParticipant.deleteMany({
         where: { userId, conversationId: { in: toRemove } },
       });
+      for (const convId of toRemove) {
+        const remaining = await prisma.conversationParticipant.count({
+          where: { conversationId: convId },
+        });
+        if (remaining === 0) {
+          await prisma.conversation.delete({ where: { id: convId } }).catch(() => {});
+        }
+      }
       const nextHidden = Array.from(hiddenSet).filter((id) => !toRemove.includes(id));
       await prisma.user.update({
         where: { id: userId },
@@ -81,7 +107,6 @@ export async function DELETE(req: Request) {
 
     return NextResponse.json({ ok: true, deletedCount: toRemove.length });
   } catch (err) {
-    console.error("DELETE /api/conversations/requests error:", err);
-    return NextResponse.json({ error: "Failed to delete requests" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to delete requests");
   }
 }

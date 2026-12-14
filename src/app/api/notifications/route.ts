@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
+import { getBidirectionalBlockedIds, handlePrismaRouteError } from "@/lib/security";
 import type { NotificationDTO } from "@/types/instagram";
 
 export async function GET() {
@@ -10,38 +11,50 @@ export async function GET() {
       return NextResponse.json({ notifications: [], unreadCount: 0 });
     }
 
-    const rows = await prisma.notification.findMany({
-      where: { recipientId: userId },
-      orderBy: { createdAt: "desc" },
-      take: 40,
-      include: {
-        actor: {
-          select: {
-            id: true,
-            username: true,
-            fullName: true,
-            avatarUrl: true,
-            isVerified: true,
+    const blockedSet = await getBidirectionalBlockedIds(userId);
+    const blockedIds = Array.from(blockedSet);
+    const baseWhere = {
+      recipientId: userId,
+      ...(blockedIds.length > 0 ? { actorId: { notIn: blockedIds } } : {}),
+    };
+
+    const [rows, unreadCount] = await Promise.all([
+      prisma.notification.findMany({
+        where: baseWhere,
+        orderBy: { createdAt: "desc" },
+        take: 40,
+        include: {
+          actor: {
+            select: {
+              id: true,
+              username: true,
+              fullName: true,
+              avatarUrl: true,
+              isVerified: true,
+            },
           },
-        },
-        post: {
-          select: {
-            id: true,
-            media: {
-              take: 1,
-              orderBy: { orderIndex: "asc" },
-              select: { mediaUrl: true, thumbnailUrl: true },
+          post: {
+            select: {
+              id: true,
+              media: {
+                take: 1,
+                orderBy: { orderIndex: "asc" },
+                select: { mediaUrl: true, thumbnailUrl: true },
+              },
+            },
+          },
+          comment: {
+            select: {
+              id: true,
+              content: true,
             },
           },
         },
-        comment: {
-          select: {
-            id: true,
-            content: true,
-          },
-        },
-      },
-    });
+      }),
+      prisma.notification.count({
+        where: { ...baseWhere, isRead: false },
+      }),
+    ]);
 
     const actorIds = Array.from(new Set(rows.map((r) => r.actorId)));
     const myFollows =
@@ -72,11 +85,9 @@ export async function GET() {
       comment: r.comment,
     }));
 
-    const unreadCount = notifications.filter((n) => !n.isRead).length;
     return NextResponse.json({ notifications, unreadCount });
   } catch (err) {
-    console.error("GET /api/notifications error:", err);
-    return NextResponse.json({ error: "Failed to load notifications" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to load notifications");
   }
 }
 
@@ -94,7 +105,6 @@ export async function POST() {
 
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error("POST /api/notifications error:", err);
-    return NextResponse.json({ error: "Failed to mark read" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to mark read");
   }
 }

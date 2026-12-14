@@ -119,7 +119,7 @@ export default function LanguagePreferencesPage() {
                     {lang.nativeName}
                   </span>
                   {savedCode === lang.code && (
-                    <span className="text-[11px] text-emerald-400 font-medium">
+                    <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
                       {t.settings.languagePage.saved}
                     </span>
                   )}
@@ -129,7 +129,7 @@ export default function LanguagePreferencesPage() {
                   className={`w-[24px] h-[24px] rounded-full shrink-0 flex items-center justify-center transition-colors ${
                     isSelected
                       ? "bg-[var(--ig-primary-text)] text-[var(--ig-primary-bg)]"
-                      : "border border-[#DBDFE4]/60 bg-transparent"
+                      : "border border-[var(--ig-secondary-text)]/55 bg-transparent"
                   }`}
                 >
                   {isSelected && <SettingsCheckIcon size={14} />}

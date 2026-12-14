@@ -2,6 +2,11 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserId } from "@/lib/auth";
+import {
+  getBidirectionalBlockedIds,
+  handlePrismaRouteError,
+  readJsonBody,
+} from "@/lib/security";
 import type { ConversationDTO, UserSettingsData } from "@/types/instagram";
 
 export async function GET() {
@@ -11,7 +16,7 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const [me, followingRows, blockedRows, memberships] = await Promise.all([
+    const [me, followingRows, blockedSet, memberships] = await Promise.all([
       prisma.user.findUnique({
         where: { id: userId },
         select: { settingsJson: true },
@@ -20,10 +25,7 @@ export async function GET() {
         where: { followerId: userId },
         select: { followingId: true },
       }),
-      prisma.blockedUser.findMany({
-        where: { blockerId: userId },
-        select: { blockedId: true },
-      }),
+      getBidirectionalBlockedIds(userId),
       prisma.conversationParticipant.findMany({
         where: { userId },
         include: {
@@ -66,7 +68,6 @@ export async function GET() {
 
     const settings = (me?.settingsJson || {}) as UserSettingsData;
     const followingSet = new Set(followingRows.map((f) => f.followingId));
-    const blockedSet = new Set(blockedRows.map((b) => b.blockedId));
     const acceptedSet = new Set<string>(
       Array.isArray(settings.acceptedConversationIds) ? settings.acceptedConversationIds : []
     );
@@ -173,24 +174,70 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
-    const { targetUserId, targetUsername, targetUserIds, title } = body as {
+    const body = await readJsonBody<{
       targetUserId?: string;
       targetUsername?: string;
       targetUserIds?: string[];
       title?: string;
+    }>(req);
+    if (!body) {
+      return NextResponse.json({ error: "Invalid JSON payload" }, { status: 400 });
+    }
+    const { targetUserId, targetUsername, targetUserIds, title } = body;
+    const cleanTitle = typeof title === "string" ? title.trim().slice(0, 80) : null;
+    const blockedSet = await getBidirectionalBlockedIds(userId);
+
+    const canMessageUser = async (target: { id: string; settingsJson: unknown }) => {
+      if (blockedSet.has(target.id)) return false;
+      const targetSettings = (target.settingsJson || {}) as UserSettingsData;
+      const policy = targetSettings.allowMessagesFrom ?? "everyone";
+      if (policy === "none") return false;
+      if (policy === "followers") {
+        const followLink = await prisma.follow.findFirst({
+          where: {
+            OR: [
+              { followerId: userId, followingId: target.id },
+              { followerId: target.id, followingId: userId },
+            ],
+          },
+          select: { id: true },
+        });
+        if (!followLink) return false;
+      }
+      return true;
     };
 
     // Multi-recipient group chat support
     if (Array.isArray(targetUserIds) && targetUserIds.length > 1) {
-      const uniqueOthers = Array.from(new Set(targetUserIds.filter((id) => id && id !== userId)));
+      const uniqueOthers = Array.from(
+        new Set(targetUserIds.filter((id): id is string => typeof id === "string" && id.length > 0 && id !== userId))
+      );
       if (uniqueOthers.length === 0) {
         return NextResponse.json({ error: "Valid recipients required" }, { status: 400 });
       }
+      if (uniqueOthers.length > 32) {
+        return NextResponse.json({ error: "Too many recipients (max 32)" }, { status: 400 });
+      }
+      const targets = await prisma.user.findMany({
+        where: { id: { in: uniqueOthers } },
+        select: { id: true, settingsJson: true },
+      });
+      if (targets.length !== uniqueOthers.length) {
+        return NextResponse.json({ error: "One or more recipients not found" }, { status: 404 });
+      }
+      for (const target of targets) {
+        if (!(await canMessageUser(target))) {
+          return NextResponse.json(
+            { error: "Cannot message one or more selected users" },
+            { status: 403 }
+          );
+        }
+      }
+
       const created = await prisma.conversation.create({
         data: {
           isGroup: uniqueOthers.length > 1,
-          title: title?.trim() || null,
+          title: cleanTitle || null,
           participants: {
             create: [{ userId }, ...uniqueOthers.map((uid) => ({ userId: uid }))],
           },
@@ -201,19 +248,34 @@ export async function POST(req: Request) {
     }
 
     let otherId =
-      targetUserId ||
-      (Array.isArray(targetUserIds) && targetUserIds.length === 1 ? targetUserIds[0] : undefined);
+      typeof targetUserId === "string" && targetUserId.trim()
+        ? targetUserId.trim()
+        : Array.isArray(targetUserIds) && targetUserIds.length === 1 && typeof targetUserIds[0] === "string"
+        ? targetUserIds[0].trim()
+        : undefined;
 
-    if (!otherId && targetUsername) {
-      const target = await prisma.user.findUnique({
-        where: { username: targetUsername },
-        select: { id: true },
+    let targetUser: { id: string; settingsJson: unknown } | null = null;
+    if (otherId) {
+      targetUser = await prisma.user.findUnique({
+        where: { id: otherId },
+        select: { id: true, settingsJson: true },
       });
-      otherId = target?.id;
+    } else if (typeof targetUsername === "string" && targetUsername.trim()) {
+      targetUser = await prisma.user.findUnique({
+        where: { username: targetUsername.trim() },
+        select: { id: true, settingsJson: true },
+      });
+      otherId = targetUser?.id;
     }
 
-    if (!otherId || otherId === userId) {
+    if (!otherId || !targetUser) {
+      return NextResponse.json({ error: "Recipient not found" }, { status: 404 });
+    }
+    if (otherId === userId) {
       return NextResponse.json({ error: "Valid recipient required" }, { status: 400 });
+    }
+    if (!(await canMessageUser(targetUser))) {
+      return NextResponse.json({ error: "Cannot message this user" }, { status: 403 });
     }
 
     // Reuse existing 1-to-1 conversation if one exists
@@ -273,7 +335,6 @@ export async function POST(req: Request) {
 
     return NextResponse.json({ conversationId: created.id }, { status: 201 });
   } catch (err) {
-    console.error("POST /api/conversations error:", err);
-    return NextResponse.json({ error: "Failed to create conversation" }, { status: 500 });
+    return handlePrismaRouteError(err, "Failed to create conversation");
   }
 }

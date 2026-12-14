@@ -12,9 +12,14 @@ import {
   ChevronLeftIcon,
   VerifiedBadgeIcon,
   HeartIcon,
+  EmojiIcon,
+  StickerIcon,
+  ImageUploadIcon,
 } from "@/components/icons/InstagramIcons";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import { NewMessageModal } from "@/components/direct/NewMessageModal";
+import { ChatPickerPopover, type ChatPickerTab } from "@/components/direct/ChatPickerPopover";
+import { StickerArtwork } from "@/components/direct/StickerArtwork";
 import { formatRelativeTime } from "@/lib/format";
 import type { ConversationDTO, MessageDTO } from "@/types/instagram";
 
@@ -31,8 +36,33 @@ export function FloatingMessagesPill() {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerTab, setPickerTab] = useState<ChatPickerTab>("emoji");
+  const [sendError, setSendError] = useState<string | null>(null);
 
   const endRef = useRef<HTMLDivElement>(null);
+  const miniInputRef = useRef<HTMLInputElement>(null);
+  const miniFileRef = useRef<HTMLInputElement>(null);
+  const miniPickerRef = useRef<HTMLDivElement>(null);
+  const isComposingRef = useRef(false);
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (miniPickerRef.current && !miniPickerRef.current.contains(e.target as Node)) {
+        setPickerOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPickerOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [pickerOpen]);
 
   const isHidden = pathname.startsWith("/direct") || !user;
 
@@ -100,9 +130,15 @@ export function FloatingMessagesPill() {
   const activeConv = conversations.find((c) => c.id === activeConvId) ?? null;
   const activePeer = activeConv?.otherUsers[0] ?? null;
 
-  const sendMiniMessage = async (payload: { content?: string; messageType: "TEXT" | "HEART" }) => {
+  const sendMiniMessage = async (payload: {
+    content?: string;
+    stickerId?: string;
+    mediaUrl?: string;
+    messageType: "TEXT" | "IMAGE" | "STICKER" | "HEART";
+  }) => {
     if (!activeConvId || sending) return;
     setSending(true);
+    setSendError(null);
     try {
       const res = await fetch(`/api/conversations/${activeConvId}/messages`, {
         method: "POST",
@@ -114,10 +150,59 @@ export function FloatingMessagesPill() {
         setMessages((prev) =>
           prev.some((m) => m.id === data.message.id) ? prev : [...prev, data.message]
         );
-        setDraft("");
+        if (payload.messageType === "TEXT") setDraft("");
+        if (payload.messageType === "STICKER") setPickerOpen(false);
         fetchConversations();
         setTimeout(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), 40);
+      } else {
+        const errData = await res.json().catch(() => null);
+        setSendError(errData?.error || t.direct.sendFailed);
       }
+    } catch {
+      setSendError(t.direct.sendFailed);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleMiniImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !activeConvId) return;
+    setSending(true);
+    setSendError(null);
+    try {
+      const form = new FormData();
+      form.append("folder", "messages");
+      form.append("file", file);
+      const up = await fetch("/api/upload", { method: "POST", body: form });
+      if (!up.ok) {
+        setSendError(t.createModal.uploadFailed);
+        return;
+      }
+      const data = await up.json();
+      const url: string | undefined = data.file?.url || data.url;
+      if (!url) {
+        setSendError(t.createModal.uploadFailed);
+        return;
+      }
+      const res = await fetch(`/api/conversations/${activeConvId}/messages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mediaUrl: url, messageType: "IMAGE" }),
+      });
+      if (res.ok) {
+        const sent = await res.json();
+        setMessages((prev) =>
+          prev.some((m) => m.id === sent.message.id) ? prev : [...prev, sent.message]
+        );
+        fetchConversations();
+        setTimeout(() => endRef.current?.scrollIntoView({ behavior: "smooth" }), 40);
+      } else {
+        setSendError(t.direct.sendFailed);
+      }
+    } catch {
+      setSendError(t.direct.sendFailed);
     } finally {
       setSending(false);
     }
@@ -266,7 +351,17 @@ export function FloatingMessagesPill() {
                           />
                         )}
                         {m.messageType === "HEART" ? (
-                          <div className="text-3xl leading-none py-0.5">❤️</div>
+                          <div className="text-3xl leading-none py-0.5 ig-sticker-pop">❤️</div>
+                        ) : m.messageType === "STICKER" && m.content ? (
+                          <div className="py-0.5 ig-sticker-pop">
+                            <StickerArtwork stickerId={m.content} size={86} />
+                          </div>
+                        ) : m.messageType === "IMAGE" && m.mediaUrl ? (
+                          <img
+                            src={m.mediaUrl}
+                            alt="Attachment"
+                            className="max-w-[190px] max-h-[220px] rounded-2xl object-cover border border-[var(--ig-separator)]"
+                          />
                         ) : (
                           <div
                             className={`max-w-[75%] px-3.5 py-2 rounded-[18px] text-[13px] leading-[18px] break-words ${isMine
@@ -274,7 +369,7 @@ export function FloatingMessagesPill() {
                                 : "bg-[var(--ig-message-other)] text-[var(--ig-primary-text)]"
                               }`}
                           >
-                            {m.content || (m.messageType === "IMAGE" ? t.direct.sentPhoto : t.direct.sharedPost)}
+                            {m.content || (m.messageType === "POST_SHARE" ? t.direct.sharedPost : "")}
                           </div>
                         )}
                       </div>
@@ -284,43 +379,118 @@ export function FloatingMessagesPill() {
                 <div ref={endRef} />
               </div>
 
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (draft.trim()) {
-                    sendMiniMessage({ content: draft.trim(), messageType: "TEXT" });
+              <div ref={miniPickerRef} className="p-3 border-t border-[var(--ig-elevated-separator)] shrink-0 relative">
+                {sendError && (
+                  <div className="mb-1.5 text-[11px] text-[var(--ig-destructive)] px-1 truncate">
+                    {sendError}
+                  </div>
+                )}
+
+                <ChatPickerPopover
+                  open={pickerOpen}
+                  tab={pickerTab}
+                  onTabChange={setPickerTab}
+                  onSelectEmoji={(em) => {
+                    setDraft((prev) => prev + em);
+                    miniInputRef.current?.focus();
+                  }}
+                  onSelectSticker={(stickerId) =>
+                    sendMiniMessage({ stickerId, messageType: "STICKER" })
                   }
-                }}
-                className="p-3 border-t border-[var(--ig-elevated-separator)] shrink-0"
-              >
-                <div className="flex items-center gap-2 h-[38px] px-3.5 rounded-full border border-[var(--ig-elevated-separator)] bg-[var(--ig-primary-bg)]">
-                  <input
-                    type="text"
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    placeholder={t.direct.messagePlaceholder}
-                    className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--ig-secondary-text)]"
-                  />
-                  {draft.trim() ? (
-                    <button
-                      type="submit"
-                      disabled={sending}
-                      className="text-[13px] font-semibold text-[var(--ig-link-text)] hover:text-[var(--ig-link-hover)]"
-                    >
-                      {t.direct.send}
-                    </button>
-                  ) : (
+                  onClose={() => setPickerOpen(false)}
+                  compact
+                />
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (isComposingRef.current) return;
+                    if (draft.trim()) {
+                      sendMiniMessage({ content: draft.trim(), messageType: "TEXT" });
+                    }
+                  }}
+                >
+                  <div className="flex items-center gap-2 h-[38px] px-3 rounded-full border border-[var(--ig-elevated-separator)] bg-[var(--ig-primary-bg)]">
                     <button
                       type="button"
-                      onClick={() => sendMiniMessage({ messageType: "HEART" })}
-                      className="text-[var(--ig-primary-text)] hover:opacity-70"
-                      aria-label={t.direct.sendHeart}
+                      onClick={() => {
+                        if (pickerOpen && pickerTab === "emoji") setPickerOpen(false);
+                        else {
+                          setPickerTab("emoji");
+                          setPickerOpen(true);
+                        }
+                      }}
+                      className="text-[var(--ig-primary-text)] hover:opacity-70 shrink-0"
+                      aria-label={t.direct.emojiTab}
                     >
-                      <HeartIcon size={18} />
+                      <EmojiIcon size={18} />
                     </button>
-                  )}
-                </div>
-              </form>
+                    <input
+                      ref={miniInputRef}
+                      type="text"
+                      value={draft}
+                      onCompositionStart={() => {
+                        isComposingRef.current = true;
+                      }}
+                      onCompositionEnd={() => {
+                        isComposingRef.current = false;
+                      }}
+                      onChange={(e) => setDraft(e.target.value)}
+                      placeholder={t.direct.messagePlaceholder}
+                      className="flex-1 min-w-0 bg-transparent text-[13px] outline-none placeholder:text-[var(--ig-secondary-text)]"
+                    />
+                    {draft.trim() ? (
+                      <button
+                        type="submit"
+                        disabled={sending}
+                        className="text-[13px] font-semibold text-[var(--ig-link-text)] hover:text-[var(--ig-link-hover)] shrink-0"
+                      >
+                        {t.direct.send}
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <input
+                          ref={miniFileRef}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/gif"
+                          onChange={handleMiniImageUpload}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => sendMiniMessage({ messageType: "HEART" })}
+                          className="text-[var(--ig-primary-text)] hover:opacity-70"
+                          aria-label={t.direct.sendHeart}
+                        >
+                          <HeartIcon size={17} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => miniFileRef.current?.click()}
+                          className="text-[var(--ig-primary-text)] hover:opacity-70"
+                          aria-label={t.direct.sendPhoto}
+                        >
+                          <ImageUploadIcon size={17} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (pickerOpen && pickerTab === "sticker") setPickerOpen(false);
+                            else {
+                              setPickerTab("sticker");
+                              setPickerOpen(true);
+                            }
+                          }}
+                          className="text-[var(--ig-primary-text)] hover:opacity-70"
+                          aria-label={t.direct.stickerTab}
+                        >
+                          <StickerIcon size={17} />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </form>
+              </div>
             </>
           ) : (
             <div className="relative flex-1 flex flex-col min-h-0">
@@ -361,17 +531,20 @@ export function FloatingMessagesPill() {
                     const rawPreview =
                       conv.lastMessage?.messageType === "IMAGE"
                         ? t.direct.sentPhoto
-                        : conv.lastMessage?.messageType === "POST_SHARE"
-                          ? t.direct.sharedPost
-                          : conv.lastMessage?.content || t.direct.startChat;
+                        : conv.lastMessage?.messageType === "STICKER"
+                          ? t.direct.sentSticker
+                          : conv.lastMessage?.messageType === "POST_SHARE"
+                            ? t.direct.sharedPost
+                            : conv.lastMessage?.content || t.direct.startChat;
                     const preview =
                       isMyLast && conv.lastMessage
                         ? `${t.direct.youPrefix}${rawPreview}`
                         : rawPreview;
+                    const sep = locale === "zh-CN" || locale === "zh-TW" || locale === "ja" ? "、" : ", ";
                     const title =
                       conv.title ||
                       (conv.isGroup && conv.otherUsers.length > 1
-                        ? conv.otherUsers.map((u) => u.fullName || u.username).join("、")
+                        ? conv.otherUsers.map((u) => u.fullName || u.username).join(sep)
                         : peer.fullName || peer.username);
 
                     return (
