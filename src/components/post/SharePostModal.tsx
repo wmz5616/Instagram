@@ -306,6 +306,11 @@ export function SharePostModal({ post, onClose }: SharePostModalProps) {
             <div
               ref={actionsRowRef}
               onScroll={updateScrollState}
+              onWheel={(e) => {
+                if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                  e.currentTarget.scrollLeft += e.deltaY;
+                }
+              }}
               className="flex items-start justify-between sm:justify-start gap-4 overflow-x-auto no-scrollbar"
             >
               {externalTargets.map((item) => (

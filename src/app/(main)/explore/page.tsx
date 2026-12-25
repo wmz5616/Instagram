@@ -201,7 +201,7 @@ function ExploreContent() {
                             type="button"
                             onClick={() => {
                               setSearchFocused(false);
-                              router.push(`/explore?tag=${encodeURIComponent(item.query)}`);
+                              router.push(`/explore/tags/${encodeURIComponent(item.query)}`);
                             }}
                             className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-[var(--ig-hover-bg)] text-left"
                           >
@@ -290,7 +290,7 @@ function ExploreContent() {
                       recordHistory(tag.name, "hashtag");
                       setSearchFocused(false);
                       setQuery("");
-                      router.push(`/explore?tag=${encodeURIComponent(tag.name)}`);
+                      router.push(`/explore/tags/${encodeURIComponent(tag.name)}`);
                     }}
                     className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[var(--ig-hover-bg)] text-left"
                   >

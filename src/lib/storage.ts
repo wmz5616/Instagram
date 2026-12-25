@@ -86,7 +86,99 @@ function verifyMagicBytes(buffer: Buffer, mime: string): boolean {
   }
 }
 
+function hmacSha256(key: Buffer | string, data: string): Buffer {
+  return crypto.createHmac("sha256", key).update(data).digest();
+}
+
+function sha256Hex(data: Buffer | string): string {
+  return crypto.createHash("sha256").update(data).digest("hex");
+}
+
+function getS3Config() {
+  const endpoint = process.env.S3_ENDPOINT?.trim().replace(/\/+$/, "");
+  const bucket = process.env.S3_BUCKET?.trim();
+  const accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim();
+  const region = process.env.S3_REGION?.trim() || "auto";
+  const publicUrl = process.env.S3_PUBLIC_URL?.trim().replace(/\/+$/, "");
+  if (!endpoint || !bucket || !accessKeyId || !secretAccessKey || !publicUrl) {
+    return null;
+  }
+  return { endpoint, bucket, accessKeyId, secretAccessKey, region, publicUrl };
+}
+
+async function s3Request(
+  method: "PUT" | "DELETE",
+  key: string,
+  body: Buffer,
+  contentType?: string
+): Promise<void> {
+  const cfg = getS3Config();
+  if (!cfg) {
+    throw new Error("S3 storage driver is enabled but S3_* env vars are incomplete");
+  }
+  const url = new URL(`${cfg.endpoint}/${cfg.bucket}/${key}`);
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const payloadHash = sha256Hex(body);
+
+  const headers: Record<string, string> = {
+    host: url.host,
+    "x-amz-content-sha256": payloadHash,
+    "x-amz-date": amzDate,
+  };
+  if (contentType) headers["content-type"] = contentType;
+
+  const signedHeaderKeys = Object.keys(headers).sort();
+  const canonicalHeaders = signedHeaderKeys.map((k) => `${k}:${headers[k]}\n`).join("");
+  const signedHeaders = signedHeaderKeys.join(";");
+  const canonicalRequest = [
+    method,
+    url.pathname,
+    "",
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash,
+  ].join("\n");
+
+  const credentialScope = `${dateStamp}/${cfg.region}/s3/aws4_request`;
+  const stringToSign = [
+    "AWS4-HMAC-SHA256",
+    amzDate,
+    credentialScope,
+    sha256Hex(canonicalRequest),
+  ].join("\n");
+
+  const kDate = hmacSha256(`AWS4${cfg.secretAccessKey}`, dateStamp);
+  const kRegion = hmacSha256(kDate, cfg.region);
+  const kService = hmacSha256(kRegion, "s3");
+  const kSigning = hmacSha256(kService, "aws4_request");
+  const signature = crypto.createHmac("sha256", kSigning).update(stringToSign).digest("hex");
+
+  headers.Authorization = `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+  const res = await fetch(url.toString(), {
+    method,
+    headers,
+    body: method === "PUT" ? new Uint8Array(body) : undefined,
+  });
+  if (!res.ok) {
+    throw new Error(`S3 ${method} failed (HTTP ${res.status})`);
+  }
+}
+
 export async function removeUploadedFile(url: string): Promise<void> {
+  const s3Cfg = process.env.STORAGE_DRIVER === "s3" ? getS3Config() : null;
+  if (s3Cfg && url.startsWith(`${s3Cfg.publicUrl}/`)) {
+    const key = url.slice(s3Cfg.publicUrl.length + 1);
+    try {
+      await s3Request("DELETE", key, Buffer.alloc(0));
+    } catch {
+      // Ignore cleanup errors
+    }
+    return;
+  }
   if (!url.startsWith("/uploads/") || url.includes("..")) return;
   try {
     const abs = path.join(process.cwd(), "public", url.replace(/^\/+/, ""));
@@ -119,6 +211,22 @@ export async function saveUploadedFile(
 
   const ext = EXT_MAP[file.type] || (isVideo ? ".mp4" : ".jpg");
   const filename = `${Date.now()}-${crypto.randomBytes(8).toString("hex")}${ext}`;
+
+  if (process.env.STORAGE_DRIVER === "s3") {
+    const s3Cfg = getS3Config();
+    if (!s3Cfg) {
+      throw new Error("STORAGE_DRIVER=s3 requires S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_PUBLIC_URL");
+    }
+    const key = `uploads/${safeFolder}/${filename}`;
+    await s3Request("PUT", key, buffer, file.type);
+    return {
+      url: `${s3Cfg.publicUrl}/${key}`,
+      mediaType: isVideo ? "VIDEO" : "IMAGE",
+      mimeType: file.type,
+      size: buffer.length,
+    };
+  }
+
   const relativeDir = path.join("uploads", safeFolder);
   const absoluteDir = path.join(process.cwd(), "public", relativeDir);
 

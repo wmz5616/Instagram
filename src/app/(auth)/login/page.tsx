@@ -18,14 +18,23 @@ import { LanguageSelect } from "@/components/common/LanguageSelect";
 import { useModalEffect } from "@/hooks/useModalEffect";
 import type { UserSummary } from "@/types/instagram";
 
+const FALLBACK_SHOWCASE = {
+  cards: [
+    "/images/login/card-1.jpg",
+    "/images/login/card-2.jpg",
+    "/images/login/card-3.jpg",
+  ],
+  badgeAvatar: "/images/login/avatar.jpg",
+  reactions: ["😍", "✨", "🔥"],
+};
+
 export default function LoginPage() {
   const router = useRouter();
-  const { refreshMe, t } = useApp();
+  const { refreshMe, t, locale } = useApp();
 
   const [savedAccounts, setSavedAccounts] = useState<UserSummary[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [loadedAccounts, setLoadedAccounts] = useState(false);
-  const [mode, setMode] = useState<"saved" | "form">("saved");
+  const [mode, setMode] = useState<"saved" | "form">("form");
   const [manageOpen, setManageOpen] = useState(false);
 
   useModalEffect(manageOpen, () => setManageOpen(false));
@@ -34,11 +43,7 @@ export default function LoginPage() {
     cards: string[];
     badgeAvatar: string;
     reactions: string[];
-  }>({
-    cards: [],
-    badgeAvatar: "",
-    reactions: ["😍", "✨", "🔥"],
-  });
+  }>(FALLBACK_SHOWCASE);
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
@@ -53,14 +58,11 @@ export default function LoginPage() {
       .then((data) => {
         const list: UserSummary[] = data.accounts || [];
         setSavedAccounts(list);
-        if (list.length === 0) {
-          setMode("form");
+        if (list.length > 0) {
+          setMode("saved");
         }
       })
-      .catch(() => {
-        setMode("form");
-      })
-      .finally(() => setLoadedAccounts(true));
+      .catch(() => {});
 
     let prevParam = "";
     try {
@@ -74,10 +76,15 @@ export default function LoginPage() {
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data.cards) && data.cards.length > 0) {
+          const mergedCards = [
+            data.cards[0] || FALLBACK_SHOWCASE.cards[0],
+            data.cards[1] || FALLBACK_SHOWCASE.cards[1],
+            data.cards[2] || FALLBACK_SHOWCASE.cards[2],
+          ];
           setShowcase({
-            cards: data.cards,
-            badgeAvatar: data.badgeAvatar || "",
-            reactions: Array.isArray(data.reactions) ? data.reactions : ["😍", "✨", "🔥"],
+            cards: mergedCards,
+            badgeAvatar: data.badgeAvatar || FALLBACK_SHOWCASE.badgeAvatar,
+            reactions: Array.isArray(data.reactions) ? data.reactions : FALLBACK_SHOWCASE.reactions,
           });
           try {
             sessionStorage.setItem("ig_login_showcase_prev", data.cards.join(","));
@@ -122,7 +129,7 @@ export default function LoginPage() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier: identifier.trim(), password }),
+        body: JSON.stringify({ identifier: identifier.trim(), password, locale }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -283,14 +290,7 @@ export default function LoginPage() {
             <InstagramGradientIcon size={58} />
           </div>
 
-          {!loadedAccounts ? (
-            <div className="w-full max-w-[380px] flex flex-col items-center gap-4">
-              <div className="w-[164px] h-[164px] rounded-full ig-skeleton" />
-              <div className="w-32 h-5 rounded ig-skeleton" />
-              <div className="w-full h-[44px] rounded-full ig-skeleton mt-2" />
-              <div className="w-full h-[44px] rounded-full ig-skeleton" />
-            </div>
-          ) : mode === "saved" && activeAccount ? (
+          {mode === "saved" && activeAccount ? (
             <div className="w-full max-w-[380px] flex flex-col items-center">
               {/* Top-Right Gear Button (Manage / Switch Saved Profiles) */}
               <button
@@ -434,19 +434,12 @@ export default function LoginPage() {
                 </p>
               )}
 
-              <button
-                type="button"
-                onClick={() => setForgotNotice((v) => !v)}
+              <Link
+                href="/forgot-password"
                 className="mt-5 text-[14px] font-medium text-center text-[var(--ig-primary-text)] hover:opacity-75"
               >
                 {t.auth.forgotPassword}
-              </button>
-
-              {forgotNotice && (
-                <p className="mt-2.5 text-[12px] text-center text-[var(--ig-secondary-text)] leading-[18px]">
-                  {t.auth.forgotPasswordHint}
-                </p>
-              )}
+              </Link>
 
               <Link
                 href="/register"

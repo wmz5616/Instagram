@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { prisma } from "./prisma";
 
 export const SESSION_COOKIE_NAME = "ig_session";
+export const SAVED_ACCOUNTS_COOKIE_NAME = "ig_saved_accounts";
 
 function getSecretKey() {
   const secret = process.env.JWT_SECRET || "instagram-local-dev-super-secret-key-change-in-prod-2026";
@@ -44,6 +45,45 @@ export async function verifySessionToken(token: string): Promise<string | null> 
   }
 }
 
+export async function getSavedAccountIds(): Promise<string[]> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(SAVED_ACCOUNTS_COOKIE_NAME)?.value;
+  if (!token) return [];
+  try {
+    const { payload } = await jwtVerify(token, getSecretKey(), {
+      algorithms: ["HS256"],
+    });
+    if (Array.isArray(payload.ids)) {
+      return payload.ids.filter((id): id is string => typeof id === "string").slice(0, 6);
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+export async function addSavedAccountId(userId: string): Promise<void> {
+  const [existingIds, cookieStore, isHttps] = await Promise.all([
+    getSavedAccountIds(),
+    cookies(),
+    isHttpsRequest(),
+  ]);
+  const nextIds = [userId, ...existingIds.filter((id) => id !== userId)].slice(0, 6);
+  const token = await new SignJWT({ ids: nextIds })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("30d")
+    .sign(getSecretKey());
+
+  cookieStore.set(SAVED_ACCOUNTS_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: isHttps,
+    path: "/",
+    maxAge: 60 * 60 * 24 * 30,
+  });
+}
+
 export async function setSessionCookie(userId: string): Promise<void> {
   const [token, cookieStore, isHttps] = await Promise.all([
     createSessionToken(userId),
@@ -58,6 +98,8 @@ export async function setSessionCookie(userId: string): Promise<void> {
     path: "/",
     maxAge: 60 * 60 * 24 * 30,
   });
+
+  await addSavedAccountId(userId);
 }
 
 export async function clearSessionCookie(): Promise<void> {

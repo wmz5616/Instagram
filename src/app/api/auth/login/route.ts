@@ -3,23 +3,27 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword, setSessionCookie } from "@/lib/auth";
 import { readJsonBody } from "@/lib/security";
+import { getAuthError, normalizeLocale } from "@/lib/auth-errors";
 
 // Precomputed dummy bcrypt hash to equalize timing when account does not exist
 const DUMMY_BCRYPT_HASH =
   "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
 
 const loginSchema = z.object({
-  identifier: z.string().trim().min(1, "Username or email is required").max(120),
-  password: z.string().min(1, "Password is required").max(72),
+  identifier: z.string().trim().min(1).max(120),
+  password: z.string().min(1).max(72),
+  locale: z.string().optional(),
 });
 
 export async function POST(req: Request) {
+  let locale = normalizeLocale(undefined);
   try {
-    const body = await readJsonBody(req);
+    const body = (await readJsonBody(req)) as Record<string, unknown> | null;
+    locale = normalizeLocale(body?.locale);
     const parsed = loginSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Invalid credentials" },
+        { error: getAuthError(locale, "INVALID_CREDENTIALS") },
         { status: 400 }
       );
     }
@@ -34,7 +38,7 @@ export async function POST(req: Request) {
     if (!user) {
       await verifyPassword(parsed.data.password, DUMMY_BCRYPT_HASH);
       return NextResponse.json(
-        { error: "Sorry, your username or password was incorrect." },
+        { error: getAuthError(locale, "INVALID_CREDENTIALS") },
         { status: 401 }
       );
     }
@@ -42,7 +46,7 @@ export async function POST(req: Request) {
     const valid = await verifyPassword(parsed.data.password, user.passwordHash);
     if (!valid) {
       return NextResponse.json(
-        { error: "Sorry, your username or password was incorrect." },
+        { error: getAuthError(locale, "INVALID_CREDENTIALS") },
         { status: 401 }
       );
     }
@@ -66,6 +70,9 @@ export async function POST(req: Request) {
     });
   } catch (err) {
     console.error("POST /api/auth/login error:", err);
-    return NextResponse.json({ error: "Login failed" }, { status: 500 });
+    return NextResponse.json(
+      { error: getAuthError(locale, "LOGIN_FAILED") },
+      { status: 500 }
+    );
   }
 }

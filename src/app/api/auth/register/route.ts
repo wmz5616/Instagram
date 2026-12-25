@@ -3,32 +3,35 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, setSessionCookie } from "@/lib/auth";
 import { readJsonBody, handlePrismaRouteError } from "@/lib/security";
+import { getAuthError, normalizeLocale, type AuthErrorKey } from "@/lib/auth-errors";
 
 const registerSchema = z.object({
-  email: z.string().trim().email("Please enter a valid email address").max(120),
-  fullName: z.string().trim().min(1, "Full name is required").max(80),
+  email: z.string().trim().email("INVALID_EMAIL").max(120),
+  code: z.string().trim().regex(/^\d{6}$/, "INVALID_CODE_FORMAT"),
+  fullName: z.string().trim().min(1, "FULL_NAME_REQUIRED").max(80),
   username: z
     .string()
     .trim()
-    .min(3, "Username must be at least 3 characters")
+    .min(3, "USERNAME_TOO_SHORT")
     .max(30)
-    .regex(
-      /^[a-zA-Z0-9._]+$/,
-      "Username can only contain letters, numbers, periods and underscores"
-    ),
+    .regex(/^[a-zA-Z0-9._]+$/, "USERNAME_INVALID"),
   password: z
     .string()
-    .min(6, "Password must be at least 6 characters")
-    .max(72, "Password must be at most 72 characters"),
+    .min(6, "PASSWORD_TOO_SHORT")
+    .max(72, "PASSWORD_TOO_LONG"),
+  locale: z.string().optional(),
 });
 
 export async function POST(req: Request) {
+  let locale = normalizeLocale(undefined);
   try {
-    const body = await readJsonBody(req);
+    const body = (await readJsonBody(req)) as Record<string, unknown> | null;
+    locale = normalizeLocale(body?.locale);
     const parsed = registerSchema.safeParse(body);
     if (!parsed.success) {
+      const code = parsed.error.issues[0]?.message as AuthErrorKey | undefined;
       return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Invalid input" },
+        { error: getAuthError(locale, code || "REGISTRATION_FAILED") },
         { status: 400 }
       );
     }
@@ -44,12 +47,28 @@ export async function POST(req: Request) {
     if (existing) {
       return NextResponse.json(
         {
-          error:
-            existing.username === username
-              ? "This username isn't available. Please try another."
-              : "Another account is using this email.",
+          error: getAuthError(
+            locale,
+            existing.username === username ? "USERNAME_TAKEN" : "EMAIL_ALREADY_REGISTERED"
+          ),
         },
         { status: 409 }
+      );
+    }
+
+    const verification = await prisma.emailVerificationCode.findFirst({
+      where: {
+        email,
+        used: false,
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    if (!verification || verification.code !== parsed.data.code) {
+      return NextResponse.json(
+        { error: getAuthError(locale, "CODE_INVALID_OR_EXPIRED") },
+        { status: 400 }
       );
     }
 
@@ -61,6 +80,7 @@ export async function POST(req: Request) {
         fullName: parsed.data.fullName,
         passwordHash,
         avatarUrl: "",
+        languagePreference: locale,
       },
       select: {
         id: true,
@@ -77,9 +97,14 @@ export async function POST(req: Request) {
       },
     });
 
+    await prisma.emailVerificationCode.update({
+      where: { id: verification.id },
+      data: { used: true },
+    });
+
     await setSessionCookie(user.id);
     return NextResponse.json({ user }, { status: 201 });
   } catch (err) {
-    return handlePrismaRouteError(err, "Registration failed");
+    return handlePrismaRouteError(err, getAuthError(locale, "REGISTRATION_FAILED"));
   }
 }

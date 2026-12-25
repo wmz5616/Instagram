@@ -42,6 +42,12 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
   const [mobileCaptionExpanded, setMobileCaptionExpanded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [isFollowingAuthor, setIsFollowingAuthor] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editCaption, setEditCaption] = useState("");
+  const [editLocation, setEditLocation] = useState("");
+  const [editHideLikes, setEditHideLikes] = useState(false);
+  const [editDisableComments, setEditDisableComments] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
   const commentInputRef = useRef<HTMLInputElement>(null);
   const mobileCommentInputRef = useRef<HTMLInputElement>(null);
   const prevPathRef = useRef(pathname);
@@ -222,6 +228,59 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
     }
   };
 
+  const openEditModal = () => {
+    if (!post) return;
+    setEditCaption(post.caption || "");
+    setEditLocation(post.location || "");
+    setEditHideLikes(Boolean(post.hideLikeCount));
+    setEditDisableComments(Boolean(post.disableComments));
+    setEditOpen(true);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!post || savingEdit) return;
+    setSavingEdit(true);
+    try {
+      const res = await fetch(`/api/posts/${post.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          caption: editCaption,
+          location: editLocation,
+          hideLikeCount: editHideLikes,
+          disableComments: editDisableComments,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.post) setPost(data.post);
+        bumpFeedVersion();
+        setEditOpen(false);
+      }
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteComment = async (commentId: string) => {
+    const res = await fetch(`/api/comments/${commentId}`, { method: "DELETE" });
+    if (res.ok) {
+      setComments((prev) =>
+        prev
+          .filter((c) => c.id !== commentId)
+          .map((c) => ({
+            ...c,
+            replies: c.replies?.filter((r) => r.id !== commentId),
+          }))
+      );
+      setPost((prev) =>
+        prev ? { ...prev, commentCount: Math.max(0, prev.commentCount - 1) } : prev
+      );
+      bumpFeedVersion();
+    }
+  };
+
   const firstLiker = post?.likedByPreview?.[0];
   const mobileAspectClass =
     post?.aspectRatio === "16:9"
@@ -355,6 +414,15 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
                             >
                               {t.postModal.reply}
                             </button>
+                            {(user?.id === c.author.id || user?.id === post.author.id) && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteComment(c.id)}
+                                className="font-semibold text-[var(--ig-destructive)]"
+                              >
+                                {t.postModal.delete}
+                              </button>
+                            )}
                           </div>
                         </div>
                         <button
@@ -539,13 +607,22 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
               </div>
 
               {user?.id === post.author.id ? (
-                <button
-                  type="button"
-                  onClick={handleDelete}
-                  className="text-[13px] font-semibold text-[var(--ig-destructive)] px-2 py-1"
-                >
-                  {t.postModal.delete}
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={openEditModal}
+                    className="text-[13px] font-semibold text-[var(--ig-link-text)] px-2 py-1"
+                  >
+                    {t.auth.editPost}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDelete}
+                    className="text-[13px] font-semibold text-[var(--ig-destructive)] px-2 py-1"
+                  >
+                    {t.postModal.delete}
+                  </button>
+                </div>
               ) : (
                 <button
                   type="button"
@@ -830,13 +907,22 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
 
                   <div className="flex items-center gap-2">
                     {user?.id === post.author.id ? (
-                      <button
-                        type="button"
-                        onClick={handleDelete}
-                        className="text-xs font-semibold text-[var(--ig-destructive)] hover:opacity-75 px-2 py-1"
-                      >
-                        {t.postModal.delete}
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={openEditModal}
+                          className="text-xs font-semibold text-[var(--ig-link-text)] hover:opacity-75 px-2 py-1"
+                        >
+                          {t.auth.editPost}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleDelete}
+                          className="text-xs font-semibold text-[var(--ig-destructive)] hover:opacity-75 px-2 py-1"
+                        >
+                          {t.postModal.delete}
+                        </button>
+                      </>
                     ) : (
                       <button type="button" className="p-1 hover:opacity-65">
                         <EllipsisIcon size={24} />
@@ -926,6 +1012,15 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
                               >
                                 {t.postModal.reply}
                               </button>
+                              {(user?.id === c.author.id || user?.id === post.author.id) && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteComment(c.id)}
+                                  className="font-semibold text-[var(--ig-destructive)] hover:opacity-75"
+                                >
+                                  {t.postModal.delete}
+                                </button>
+                              )}
                             </div>
                           </div>
                           <button
@@ -1092,6 +1187,74 @@ export function PostDetailModal({ postId, onClose }: PostDetailModalProps) {
           )}
         </div>
       </div>
+
+      {/* Responsive Edit Post Modal (Desktop Dialog + Mobile Sheet) */}
+      {editOpen && post && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/70 flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setEditOpen(false)}
+        >
+          <form
+            onSubmit={handleSaveEdit}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full sm:max-w-[440px] bg-[var(--ig-elevated-bg)] text-[var(--ig-primary-text)] rounded-t-2xl sm:rounded-2xl overflow-hidden shadow-2xl"
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--ig-separator)]">
+              <button
+                type="button"
+                onClick={() => setEditOpen(false)}
+                className="text-[14px] text-[var(--ig-secondary-text)]"
+              >
+                {t.feed.cancel}
+              </button>
+              <h3 className="text-[15px] font-semibold">{t.auth.editPost}</h3>
+              <button
+                type="submit"
+                disabled={savingEdit}
+                className="text-[14px] font-semibold text-[var(--ig-link-text)] disabled:opacity-50"
+              >
+                {t.auth.saveChanges}
+              </button>
+            </div>
+            <div className="p-4 space-y-3">
+              <textarea
+                rows={4}
+                maxLength={2200}
+                value={editCaption}
+                onChange={(e) => setEditCaption(e.target.value)}
+                placeholder={t.createModal.postCaptionPlaceholder}
+                className="w-full p-3 rounded-xl border border-[var(--ig-stroke)] bg-[var(--ig-primary-bg)] text-[14px] outline-none resize-none"
+              />
+              <input
+                type="text"
+                maxLength={120}
+                value={editLocation}
+                onChange={(e) => setEditLocation(e.target.value)}
+                placeholder={t.auth.editPostLocation}
+                className="w-full h-[42px] px-3 rounded-xl border border-[var(--ig-stroke)] bg-[var(--ig-primary-bg)] text-[14px] outline-none"
+              />
+              <label className="flex items-center justify-between text-[14px] py-1 cursor-pointer">
+                <span>{t.createModal.hideLikes}</span>
+                <input
+                  type="checkbox"
+                  checked={editHideLikes}
+                  onChange={(e) => setEditHideLikes(e.target.checked)}
+                  className="w-4 h-4 accent-[#0095F6]"
+                />
+              </label>
+              <label className="flex items-center justify-between text-[14px] py-1 cursor-pointer">
+                <span>{t.createModal.turnOffComments}</span>
+                <input
+                  type="checkbox"
+                  checked={editDisableComments}
+                  onChange={(e) => setEditDisableComments(e.target.checked)}
+                  className="w-4 h-4 accent-[#0095F6]"
+                />
+              </label>
+            </div>
+          </form>
+        </div>
+      )}
     </>
   );
 }

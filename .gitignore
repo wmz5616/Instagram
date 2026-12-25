@@ -7,3 +7,7 @@
 *.tsbuildinfo
 next-env.d.ts
 /public/uploads/user-*
+/public/uploads/posts/
+/public/uploads/stories/
+/public/uploads/messages/
+/public/uploads/avatars/

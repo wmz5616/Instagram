@@ -550,7 +550,14 @@ function InboxContent() {
             </div>
 
             {/* Official 2026 Interactive Notes Tray (Own Note + Followed Creators' Notes) */}
-            <div className="px-4 md:px-5 pt-3 pb-3 flex items-start gap-4 overflow-x-auto no-scrollbar shrink-0">
+            <div
+              onWheel={(e) => {
+                if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                  e.currentTarget.scrollLeft += e.deltaY;
+                }
+              }}
+              className="px-4 md:px-5 pt-3 pb-3 flex items-start gap-4 overflow-x-auto no-scrollbar shrink-0"
+            >
               {/* Own Note Button */}
               <button
                 type="button"

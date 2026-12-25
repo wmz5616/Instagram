@@ -273,7 +273,14 @@ export function ChatPickerPopover({
         <>
           {/* Sticker Category Filter Pills */}
           {!q && (
-            <div className="px-2.5 pb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
+            <div
+              onWheel={(e) => {
+                if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                  e.currentTarget.scrollLeft += e.deltaY;
+                }
+              }}
+              className="px-2.5 pb-1.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0"
+            >
               {stickerCats.map((c) => {
                 const active = stickerCategory === c.id;
                 return (

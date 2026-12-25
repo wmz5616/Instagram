@@ -8,7 +8,7 @@ import { fmt } from "@/i18n";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import { CloseIcon, VerifiedBadgeIcon } from "@/components/icons/InstagramIcons";
 import { formatRelativeTime } from "@/lib/format";
-import type { NotificationDTO } from "@/types/instagram";
+import type { NotificationDTO, UserSummary } from "@/types/instagram";
 
 type NotifFilter = "all" | "following" | "likes" | "comments" | "follows" | "tags" | "verified";
 
@@ -24,6 +24,9 @@ export function NotificationsDrawer() {
   } = useApp();
 
   const [notifications, setNotifications] = useState<NotificationDTO[]>([]);
+  const [followRequests, setFollowRequests] = useState<
+    Array<{ id: string; requester: UserSummary }>
+  >([]);
   const [filter, setFilter] = useState<NotifFilter>("all");
   const [loading, setLoading] = useState(false);
 
@@ -37,11 +40,18 @@ export function NotificationsDrawer() {
     let cancelled = false;
     setFilter("all");
     setLoading(true);
-    fetch("/api/notifications", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : { notifications: [] }))
-      .then((data) => {
+    Promise.all([
+      fetch("/api/notifications", { cache: "no-store" }).then((r) =>
+        r.ok ? r.json() : { notifications: [] }
+      ),
+      fetch("/api/users/follow-requests", { cache: "no-store" }).then((r) =>
+        r.ok ? r.json() : { requests: [] }
+      ),
+    ])
+      .then(([data, reqData]) => {
         if (cancelled) return;
         setNotifications(data.notifications || []);
+        setFollowRequests(reqData.requests || []);
         setUnreadNotifications(0);
         fetch("/api/notifications", { method: "POST" }).catch(() => { });
       })
@@ -71,6 +81,15 @@ export function NotificationsDrawer() {
       default:
         return t.notifications.interacted;
     }
+  };
+
+  const handleFollowRequest = async (id: string, action: "accept" | "reject") => {
+    setFollowRequests((prev) => prev.filter((r) => r.id !== id));
+    await fetch(`/api/users/follow-requests/${id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    }).catch(() => {});
   };
 
   const toggleFollow = async (username: string) => {
@@ -211,7 +230,14 @@ export function NotificationsDrawer() {
         </div>
 
         {user && (
-          <div className="px-6 pb-4 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
+          <div
+            onWheel={(e) => {
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                e.currentTarget.scrollLeft += e.deltaY;
+              }
+            }}
+            className="px-6 pb-4 flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0"
+          >
             {filterPills.map((pill) => {
               const active = filter === pill.key;
               return (
@@ -254,7 +280,7 @@ export function NotificationsDrawer() {
                 </div>
               ))}
             </div>
-          ) : filtered.length === 0 ? (
+          ) : filtered.length === 0 && followRequests.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-[300px] px-6 text-center">
               <p className="font-semibold text-[15px] mb-1">{t.notifications.emptyTitle}</p>
               <p className="text-sm text-[var(--ig-secondary-text)]">
@@ -263,6 +289,55 @@ export function NotificationsDrawer() {
             </div>
           ) : (
             <>
+              {followRequests.length > 0 && (
+                <div className="pb-3 mb-2 border-b border-[var(--ig-separator)]/60">
+                  <div className="px-6 py-2 text-[17px] font-bold">
+                    {t.auth.followRequests} ({followRequests.length})
+                  </div>
+                  {followRequests.map((req) => (
+                    <div
+                      key={req.id}
+                      className="flex items-center justify-between gap-3 px-6 py-2.5 hover:bg-[var(--ig-hover-bg)] transition-colors"
+                    >
+                      <Link
+                        href={`/${encodeURIComponent(req.requester.username)}`}
+                        onClick={() => setActiveDrawer(null)}
+                        className="flex items-center gap-3 min-w-0"
+                      >
+                        <UserAvatar
+                          src={req.requester.avatarUrl}
+                          alt={req.requester.username}
+                          size={44}
+                        />
+                        <div className="min-w-0">
+                          <div className="text-[14px] font-semibold truncate">
+                            {req.requester.username}
+                          </div>
+                          <div className="text-[13px] text-[var(--ig-secondary-text)] truncate">
+                            {req.requester.fullName}
+                          </div>
+                        </div>
+                      </Link>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleFollowRequest(req.id, "accept")}
+                          className="px-3 py-1.5 rounded-[8px] bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] text-white text-[13px] font-semibold"
+                        >
+                          {t.auth.confirmRequest}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleFollowRequest(req.id, "reject")}
+                          className="px-3 py-1.5 rounded-[8px] bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] text-[var(--ig-primary-text)] text-[13px] font-semibold"
+                        >
+                          {t.auth.rejectRequest}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
               {today.length > 0 && (
                 <div className="pb-3 mb-2">
                   <div className="px-6 py-2 text-[17px] font-bold">{t.notifications.today}</div>

@@ -25,14 +25,18 @@ export default function NotificationsPage() {
   const { user, authLoading, setUnreadNotifications, openPostModal, t, locale } = useApp();
   const [notifications, setNotifications] = useState<NotificationDTO[]>([]);
   const [suggestions, setSuggestions] = useState<SuggestionUser[]>([]);
+  const [followRequests, setFollowRequests] = useState<
+    Array<{ id: string; requester: UserSummary }>
+  >([]);
   const [loading, setLoading] = useState(true);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [notifRes, sugRes] = await Promise.all([
+      const [notifRes, sugRes, reqRes] = await Promise.all([
         fetch("/api/notifications", { cache: "no-store" }),
         fetch("/api/users/suggestions", { cache: "no-store" }),
+        fetch("/api/users/follow-requests", { cache: "no-store" }),
       ]);
       if (notifRes.ok) {
         const data = await notifRes.json();
@@ -44,10 +48,23 @@ export default function NotificationsPage() {
         const sData = await sugRes.json();
         setSuggestions(sData.suggestions || []);
       }
+      if (reqRes.ok) {
+        const rData = await reqRes.json();
+        setFollowRequests(rData.requests || []);
+      }
     } finally {
       setLoading(false);
     }
   }, [setUnreadNotifications]);
+
+  const handleFollowRequest = async (id: string, action: "accept" | "reject") => {
+    setFollowRequests((prev) => prev.filter((r) => r.id !== id));
+    await fetch(`/api/users/follow-requests/${id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action }),
+    }).catch(() => {});
+  };
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -208,6 +225,56 @@ export default function NotificationsPage() {
         </div>
       ) : (
         <div className="pt-2 space-y-5">
+          {followRequests.length > 0 && (
+            <section>
+              <h2 className="px-4 py-2 text-[17px] font-bold">
+                {t.auth.followRequests} ({followRequests.length})
+              </h2>
+              <div className="divide-y divide-[var(--ig-separator)]/40">
+                {followRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5"
+                  >
+                    <Link
+                      href={`/${encodeURIComponent(req.requester.username)}`}
+                      className="flex items-center gap-3 min-w-0"
+                    >
+                      <UserAvatar
+                        src={req.requester.avatarUrl}
+                        alt={req.requester.username}
+                        size={44}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[14px] font-semibold truncate">
+                          {req.requester.username}
+                        </div>
+                        <div className="text-[13px] text-[var(--ig-secondary-text)] truncate">
+                          {req.requester.fullName}
+                        </div>
+                      </div>
+                    </Link>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleFollowRequest(req.id, "accept")}
+                        className="px-3.5 py-1.5 rounded-[8px] bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] text-white text-[13px] font-semibold"
+                      >
+                        {t.auth.confirmRequest}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleFollowRequest(req.id, "reject")}
+                        className="px-3.5 py-1.5 rounded-[8px] bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] text-[var(--ig-primary-text)] text-[13px] font-semibold"
+                      >
+                        {t.auth.rejectRequest}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
           {todayItems.length > 0 && (
             <section>
               <h2 className="px-4 py-2 text-[17px] font-bold">

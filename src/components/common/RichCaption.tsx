@@ -13,7 +13,7 @@ export function RichCaption({ text }: { text: string }) {
           return (
             <Link
               key={idx}
-              href={`/explore?tag=${encodeURIComponent(tag)}`}
+              href={`/explore/tags/${encodeURIComponent(tag)}`}
               className="text-[var(--ig-link-text)] hover:underline"
             >
               {part}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
@@ -12,15 +12,54 @@ import { LanguageSelect } from "@/components/common/LanguageSelect";
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { refreshMe, t } = useApp();
+  const { refreshMe, t, locale } = useApp();
 
   const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [codeNotice, setCodeNotice] = useState("");
+  const [sendingCode, setSendingCode] = useState(false);
+  const [countdown, setCountdown] = useState(0);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (countdown <= 0) return;
+    const timer = setTimeout(() => setCountdown((c) => c - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [countdown]);
+
+  const handleSendCode = async () => {
+    setError("");
+    setCodeNotice("");
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setError(t.auth.enterEmailFirst);
+      return;
+    }
+    setSendingCode(true);
+    try {
+      const res = await fetch("/api/auth/send-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: trimmedEmail, locale }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || t.auth.sendCodeFailed);
+        return;
+      }
+      setCodeNotice(t.auth.codeSentNotice);
+      setCountdown(60);
+    } catch {
+      setError(t.auth.sendCodeFailed);
+    } finally {
+      setSendingCode(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,7 +69,7 @@ export default function RegisterPage() {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, fullName, username, password }),
+        body: JSON.stringify({ email, code, fullName, username, password, locale }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -72,6 +111,35 @@ export default function RegisterPage() {
               required
               className="w-full h-[52px] px-4 rounded-[12px] border border-[var(--ig-stroke)] bg-[var(--ig-elevated-bg)]/45 text-[15px] outline-none focus:border-[var(--ig-primary-text)] transition-colors"
             />
+            <div className="flex gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                name="verification-code"
+                autoComplete="one-time-code"
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder={t.auth.verificationCode}
+                required
+                className="flex-1 min-w-0 h-[52px] px-4 rounded-[12px] border border-[var(--ig-stroke)] bg-[var(--ig-elevated-bg)]/45 text-[15px] outline-none focus:border-[var(--ig-primary-text)] transition-colors"
+              />
+              <button
+                type="button"
+                onClick={handleSendCode}
+                disabled={sendingCode || countdown > 0 || !email.trim()}
+                className="shrink-0 h-[52px] px-4 rounded-[12px] border border-[var(--ig-stroke)] bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] text-[14px] font-semibold text-[var(--ig-primary-text)] transition-colors disabled:opacity-50"
+              >
+                {sendingCode
+                  ? t.auth.sendingCode
+                  : countdown > 0
+                  ? t.auth.resendCode.replace("{seconds}", String(countdown))
+                  : t.auth.sendCode}
+              </button>
+            </div>
+            {codeNotice && (
+              <p className="text-[12px] text-[#0095F6] px-1">{codeNotice}</p>
+            )}
             <input
               type="text"
               name="name"

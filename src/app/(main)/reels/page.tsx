@@ -496,6 +496,22 @@ export default function ReelsPage() {
     el.scrollBy({ top: dir * el.clientHeight, behavior: "smooth" });
   };
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        scrollReel(1);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        scrollReel(-1);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   if (loading) {
     return (
       <div className="h-[100dvh] md:h-screen flex items-center justify-center px-4">

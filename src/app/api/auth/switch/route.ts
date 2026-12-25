@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { setSessionCookie } from "@/lib/auth";
+import { getSavedAccountIds, setSessionCookie } from "@/lib/auth";
 import { readJsonBody } from "@/lib/security";
 
 const switchSchema = z.object({
@@ -9,9 +9,13 @@ const switchSchema = z.object({
 });
 
 export async function GET() {
-  const accounts = await prisma.user.findMany({
-    take: 6,
-    orderBy: { createdAt: "asc" },
+  const savedIds = await getSavedAccountIds();
+  if (savedIds.length === 0) {
+    return NextResponse.json({ accounts: [] });
+  }
+
+  const users = await prisma.user.findMany({
+    where: { id: { in: savedIds } },
     select: {
       id: true,
       username: true,
@@ -20,11 +24,23 @@ export async function GET() {
       isVerified: true,
     },
   });
+
+  // Preserve most-recently-used order from the signed cookie
+  const userMap = new Map(users.map((u) => [u.id, u]));
+  const accounts = savedIds
+    .map((id) => userMap.get(id))
+    .filter((u): u is NonNullable<typeof u> => Boolean(u));
+
   return NextResponse.json({ accounts });
 }
 
 export async function POST(req: Request) {
   try {
+    const savedIds = await getSavedAccountIds();
+    if (savedIds.length === 0) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
     const body = await readJsonBody(req);
     const parsed = switchSchema.safeParse(body);
     if (!parsed.success) {
@@ -49,6 +65,13 @@ export async function POST(req: Request) {
     if (!user) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
     }
+    if (!savedIds.includes(user.id)) {
+      return NextResponse.json(
+        { error: "Please log in with your password first" },
+        { status: 403 }
+      );
+    }
+
     await setSessionCookie(user.id);
     return NextResponse.json({ user });
   } catch (err) {

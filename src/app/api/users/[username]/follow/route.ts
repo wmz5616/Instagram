@@ -26,7 +26,7 @@ export async function POST(
 
     const target = await prisma.user.findUnique({
       where: { username: decodedUsername },
-      select: { id: true },
+      select: { id: true, isPrivate: true },
     });
     if (!target) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
@@ -50,8 +50,33 @@ export async function POST(
     });
 
     let isFollowing = false;
+    let isRequested = false;
+
     if (existing) {
       await prisma.follow.delete({ where: { id: existing.id } });
+    } else if (target.isPrivate) {
+      const existingReq = await prisma.followRequest.findUnique({
+        where: {
+          requesterId_targetId: {
+            requesterId: userId,
+            targetId: target.id,
+          },
+        },
+      });
+      if (existingReq) {
+        await prisma.followRequest.delete({ where: { id: existingReq.id } });
+        isRequested = false;
+      } else {
+        await prisma.followRequest.create({
+          data: { requesterId: userId, targetId: target.id },
+        });
+        isRequested = true;
+        emitRealtimeEvent({
+          type: "notification",
+          recipientId: target.id,
+          payload: { type: "FOLLOW_REQUEST" },
+        });
+      }
     } else {
       await prisma.follow.create({
         data: { followerId: userId, followingId: target.id },
@@ -86,7 +111,7 @@ export async function POST(
       where: { followingId: target.id },
     });
 
-    return NextResponse.json({ isFollowing, followerCount });
+    return NextResponse.json({ isFollowing, isRequested, followerCount });
   } catch (err) {
     return handlePrismaRouteError(err, "Failed to toggle follow");
   }

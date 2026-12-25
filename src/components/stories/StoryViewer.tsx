@@ -41,6 +41,7 @@ export function StoryViewer({
   const [replyText, setReplyText] = useState("");
   const [replySent, setReplySent] = useState(false);
   const [likedMap, setLikedMap] = useState<Record<string, boolean>>({});
+  const [deletingStory, setDeletingStory] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   const currentGroup = groups[groupIdx];
@@ -308,6 +309,30 @@ export function StoryViewer({
                     className="w-7 h-7 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center"
                   >
                     {muted ? <AudioOffIcon size={15} /> : <AudioOnIcon size={15} />}
+                  </button>
+                )}
+                {user?.id === currentGroup.user.id && (
+                  <button
+                    type="button"
+                    disabled={deletingStory}
+                    onClick={async () => {
+                      if (!currentStory || deletingStory) return;
+                      setDeletingStory(true);
+                      try {
+                        const res = await fetch(`/api/stories/${currentStory.id}`, {
+                          method: "DELETE",
+                        });
+                        if (res.ok) {
+                          onStoryUpdated();
+                          goNext();
+                        }
+                      } finally {
+                        setDeletingStory(false);
+                      }
+                    }}
+                    className="text-xs font-semibold px-2.5 py-1 rounded bg-red-500/80 hover:bg-red-500 text-white disabled:opacity-50"
+                  >
+                    {t.auth.deleteStory}
                   </button>
                 )}
                 <button

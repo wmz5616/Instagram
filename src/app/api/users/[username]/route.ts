@@ -58,17 +58,27 @@ export async function GET(
       }
     }
 
-    const followRow =
+    const [followRow, followReqRow] =
       currentUserId && !isSelf
-        ? await prisma.follow.findUnique({
-            where: {
-              followerId_followingId: {
-                followerId: currentUserId,
-                followingId: user.id,
+        ? await Promise.all([
+            prisma.follow.findUnique({
+              where: {
+                followerId_followingId: {
+                  followerId: currentUserId,
+                  followingId: user.id,
+                },
               },
-            },
-          })
-        : null;
+            }),
+            prisma.followRequest.findUnique({
+              where: {
+                requesterId_targetId: {
+                  requesterId: currentUserId,
+                  targetId: user.id,
+                },
+              },
+            }),
+          ])
+        : [null, null];
 
     const canViewContent = isSelf || !user.isPrivate || Boolean(followRow);
 
@@ -145,6 +155,7 @@ export async function GET(
         isPrivateRestricted: !canViewContent,
         isSelf,
         isFollowing: Boolean(followRow),
+        isRequested: Boolean(followReqRow),
         hasActiveStory: storyInfo?.hasActive ?? false,
         hasUnreadStory: storyInfo?.hasUnread ?? false,
         postCount: user._count.posts,

@@ -58,6 +58,7 @@ interface ProfileData {
   isPrivate: boolean;
   isSelf: boolean;
   isFollowing: boolean;
+  isRequested?: boolean;
   hasActiveStory: boolean;
   hasUnreadStory: boolean;
   postCount: number;
@@ -157,12 +158,20 @@ function ProfileContent() {
       return;
     }
     if (!profile) return;
-    const next = !profile.isFollowing;
-    setProfile({
-      ...profile,
-      isFollowing: next,
-      followerCount: Math.max(0, profile.followerCount + (next ? 1 : -1)),
-    });
+    if (profile.isPrivate && !profile.isFollowing) {
+      setProfile({
+        ...profile,
+        isRequested: !profile.isRequested,
+      });
+    } else {
+      const next = !profile.isFollowing;
+      setProfile({
+        ...profile,
+        isFollowing: next,
+        isRequested: false,
+        followerCount: Math.max(0, profile.followerCount + (next ? 1 : -1)),
+      });
+    }
     const res = await fetch(
       `/api/users/${encodeURIComponent(profile.username)}/follow`,
       { method: "POST" }
@@ -170,7 +179,14 @@ function ProfileContent() {
     if (res.ok) {
       const data = await res.json();
       setProfile((p) =>
-        p ? { ...p, isFollowing: data.isFollowing, followerCount: data.followerCount } : null
+        p
+          ? {
+              ...p,
+              isFollowing: data.isFollowing,
+              isRequested: Boolean(data.isRequested),
+              followerCount: data.followerCount,
+            }
+          : null
       );
       fetch(`/api/users/${encodeURIComponent(profile.username)}`, { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
@@ -522,12 +538,18 @@ function ProfileContent() {
                 type="button"
                 onClick={toggleFollow}
                 className={`flex-1 h-[32px] rounded-[8px] flex items-center justify-center gap-1 text-[14px] font-semibold ${
-                  profile.isFollowing
+                  profile.isFollowing || profile.isRequested
                     ? "bg-[var(--ig-secondary-bg)] text-[var(--ig-primary-text)]"
                     : "bg-[var(--ig-primary-button)] text-white"
                 }`}
               >
-                <span>{profile.isFollowing ? t.feed.following : t.feed.follow}</span>
+                <span>
+                  {profile.isFollowing
+                    ? t.feed.following
+                    : profile.isRequested
+                      ? t.auth.requested
+                      : t.feed.follow}
+                </span>
                 {profile.isFollowing && <ChevronDownIcon size={13} />}
               </button>
               <button
@@ -550,7 +572,14 @@ function ProfileContent() {
         </div>
 
         {profile.isSelf && (
-          <div className="mt-4 flex items-center gap-4 overflow-x-auto no-scrollbar">
+          <div
+            onWheel={(e) => {
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                e.currentTarget.scrollLeft += e.deltaY;
+              }
+            }}
+            className="mt-4 flex items-center gap-4 overflow-x-auto no-scrollbar"
+          >
             <button
               type="button"
               onClick={() => openCreateModal("story")}
@@ -764,12 +793,18 @@ function ProfileContent() {
                 type="button"
                 onClick={toggleFollow}
                 className={`flex-1 h-[44px] rounded-[12px] flex items-center justify-center gap-1.5 text-[15px] font-semibold transition-colors ${
-                  profile.isFollowing
+                  profile.isFollowing || profile.isRequested
                     ? "bg-[var(--ig-secondary-bg)] hover:bg-[var(--ig-highlight-hover)] text-[var(--ig-primary-text)]"
                     : "bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] text-white"
                 }`}
               >
-                <span>{profile.isFollowing ? t.feed.following : t.feed.follow}</span>
+                <span>
+                  {profile.isFollowing
+                    ? t.feed.following
+                    : profile.isRequested
+                      ? t.auth.requested
+                      : t.feed.follow}
+                </span>
                 {profile.isFollowing && <ChevronDownIcon size={14} />}
               </button>
               <button
@@ -792,7 +827,14 @@ function ProfileContent() {
         </div>
 
         {profile.isSelf && (
-          <div className="mt-8 flex items-center gap-6 overflow-x-auto no-scrollbar">
+          <div
+            onWheel={(e) => {
+              if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                e.currentTarget.scrollLeft += e.deltaY;
+              }
+            }}
+            className="mt-8 flex items-center gap-6 overflow-x-auto no-scrollbar"
+          >
             <button
               type="button"
               onClick={() => openCreateModal("story")}

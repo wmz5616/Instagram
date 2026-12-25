@@ -69,6 +69,11 @@ export function StoriesBar() {
       <div
         ref={scrollRef}
         onScroll={updateScrollButtons}
+        onWheel={(e) => {
+          if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+            e.currentTarget.scrollLeft += e.deltaY;
+          }
+        }}
         className="flex items-start gap-[10px] md:gap-[14px] overflow-x-auto no-scrollbar py-1 px-2 md:px-0.5"
       >
         {user && myStoryGroupIdx === -1 && (

@@ -70,6 +70,15 @@ export function CreatePostModal() {
   const [previewIdx, setPreviewIdx] = useState(0);
   const [aspectRatio, setAspectRatio] = useState<"1:1" | "4:5" | "16:9">("1:1");
   const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [panning, setPanning] = useState(false);
+  const dragStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const [cropTray, setCropTray] = useState<"none" | "ratio" | "zoom" | "gallery">("none");
+
+  useEffect(() => {
+    setPan({ x: 0, y: 0 });
+    setZoom(1);
+  }, [previewIdx, aspectRatio, createModalOpen]);
   const [editTab, setEditTab] = useState<"filters" | "adjust">("filters");
   const [selectedFilter, setSelectedFilter] = useState(IG_FILTERS[0]);
   const [adj, setAdj] = useState<Adjustments>(DEFAULT_ADJ);
@@ -178,6 +187,56 @@ export function CreatePostModal() {
     }
   };
 
+  const cropImageToFile = async (
+    item: { file: File; previewUrl: string; mediaType: "IMAGE" | "VIDEO" },
+    ratio: "1:1" | "4:5" | "16:9",
+    currentZoom: number,
+    currentPan: { x: number; y: number }
+  ): Promise<File> => {
+    if (
+      item.mediaType !== "IMAGE" ||
+      (ratio === "1:1" && currentZoom === 1 && currentPan.x === 0 && currentPan.y === 0)
+    ) {
+      return item.file;
+    }
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = item.previewUrl;
+      });
+      const outW = 1080;
+      const outH = ratio === "4:5" ? 1350 : ratio === "16:9" ? 608 : 1080;
+      const canvas = document.createElement("canvas");
+      canvas.width = outW;
+      canvas.height = outH;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return item.file;
+
+      const scaleCover = Math.max(outW / img.naturalWidth, outH / img.naturalHeight) * currentZoom;
+      const drawW = img.naturalWidth * scaleCover;
+      const drawH = img.naturalHeight * scaleCover;
+      const panScale = outW / 500;
+      const dx = (outW - drawW) / 2 + currentPan.x * panScale;
+      const dy = (outH - drawH) / 2 + currentPan.y * panScale;
+
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, outW, outH);
+      ctx.drawImage(img, dx, dy, drawW, drawH);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.92)
+      );
+      if (!blob) return item.file;
+      return new File([blob], item.file.name.replace(/\.[^.]+$/, "") + ".jpg", {
+        type: "image/jpeg",
+      });
+    } catch {
+      return item.file;
+    }
+  };
+
   const handlePublish = async () => {
     if (items.length === 0 || submitting) return;
     setSubmitting(true);
@@ -186,7 +245,16 @@ export function CreatePostModal() {
     try {
       const formData = new FormData();
       formData.append("folder", mode === "story" ? "stories" : "posts");
-      items.forEach((it) => formData.append("file", it.file));
+      const filesToUpload = await Promise.all(
+        items.map((it, idx) =>
+          mode === "post" && idx === previewIdx
+            ? cropImageToFile(it, aspectRatio, zoom, pan)
+            : mode === "post"
+            ? cropImageToFile(it, aspectRatio, 1, { x: 0, y: 0 })
+            : Promise.resolve(it.file)
+        )
+      );
+      filesToUpload.forEach((f) => formData.append("file", f));
 
       const uploadRes = await fetch("/api/upload", {
         method: "POST",
@@ -268,12 +336,12 @@ export function CreatePostModal() {
 
   const previewAspectClass =
     mode === "story"
-      ? "aspect-[9/16] max-h-full"
+      ? "h-full aspect-[9/16] max-w-full"
       : aspectRatio === "4:5"
-      ? "aspect-[4/5] max-h-full"
+      ? "h-full aspect-[4/5] max-w-full"
       : aspectRatio === "16:9"
-      ? "aspect-video w-full"
-      : "aspect-square max-h-full";
+      ? "w-full aspect-video max-h-full"
+      : "w-full h-full";
 
   return (
     <div
@@ -403,7 +471,42 @@ export function CreatePostModal() {
               }
             >
               <div
-                className={`relative ${previewAspectClass} overflow-hidden flex items-center justify-center`}
+                onPointerDown={(e) => {
+                  if (step !== 2 || mode !== "post") return;
+                  setPanning(true);
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  dragStartRef.current = {
+                    x: e.clientX,
+                    y: e.clientY,
+                    panX: pan.x,
+                    panY: pan.y,
+                  };
+                }}
+                onPointerMove={(e) => {
+                  if (!panning || !dragStartRef.current) return;
+                  const maxOffset = Math.max(40, (zoom - 1) * 180);
+                  const nx = dragStartRef.current.panX + (e.clientX - dragStartRef.current.x);
+                  const ny = dragStartRef.current.panY + (e.clientY - dragStartRef.current.y);
+                  setPan({
+                    x: Math.max(-maxOffset, Math.min(maxOffset, nx)),
+                    y: Math.max(-maxOffset, Math.min(maxOffset, ny)),
+                  });
+                }}
+                onPointerUp={() => {
+                  setPanning(false);
+                  dragStartRef.current = null;
+                }}
+                onPointerCancel={() => {
+                  setPanning(false);
+                  dragStartRef.current = null;
+                }}
+                className={`relative ${previewAspectClass} overflow-hidden flex items-center justify-center touch-none ${
+                  step === 2 && mode === "post"
+                    ? panning
+                      ? "cursor-grabbing"
+                      : "cursor-grab"
+                    : ""
+                }`}
               >
                 {currentItem.mediaType === "VIDEO" ? (
                   <>
@@ -450,12 +553,27 @@ export function CreatePostModal() {
                   <img
                     src={currentItem.previewUrl}
                     alt="Preview"
-                    className="w-full h-full object-cover transition-transform duration-150"
+                    draggable={false}
+                    className={`w-full h-full object-cover select-none ${
+                      panning ? "" : "transition-transform duration-150"
+                    }`}
                     style={{
                       filter: combinedFilterCss,
-                      transform: `scale(${zoom})`,
+                      transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
                     }}
                   />
+                )}
+
+                {/* 3x3 Rule-of-Thirds Crop Grid Overlay while dragging */}
+                {step === 2 && mode === "post" && panning && (
+                  <div className="pointer-events-none absolute inset-0 grid grid-cols-3 grid-rows-3 z-20">
+                    {Array.from({ length: 9 }).map((_, idx) => (
+                      <div
+                        key={idx}
+                        className="border border-white/40"
+                      />
+                    ))}
+                  </div>
                 )}
 
                 {/* Live Story Text Overlay Preview */}
@@ -495,30 +613,37 @@ export function CreatePostModal() {
                 </>
               )}
 
-              {/* Step 2 Bottom Overlay Controls: Aspect Ratio, Zoom, Multi-Photo Tray */}
+              {/* Step 2 Official Floating Circular Controls: Aspect Ratio, Zoom, Multi-Photo */}
               {step === 2 && mode === "post" && (
-                <div className="absolute inset-x-3 bottom-3 flex flex-col gap-2">
-                  {/* Multi-Photo Thumbnail Strip */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 bg-black/70 backdrop-blur-sm rounded-[10px] p-1.5">
+                <div className="absolute inset-x-4 bottom-4 flex flex-col gap-2.5 pointer-events-none">
+                  {/* Popover: Aspect Ratio Menu */}
+                  {cropTray === "ratio" && (
+                    <div className="pointer-events-auto self-start flex flex-col bg-black/80 backdrop-blur-md rounded-[12px] overflow-hidden text-white min-w-[116px] shadow-xl border border-white/10">
                       {(["1:1", "4:5", "16:9"] as const).map((ratio) => (
                         <button
                           key={ratio}
                           type="button"
-                          onClick={() => setAspectRatio(ratio)}
-                          className={`px-2.5 py-1 rounded-[6px] text-[12px] font-semibold transition-colors ${
+                          onClick={() => {
+                            setAspectRatio(ratio);
+                            setCropTray("none");
+                          }}
+                          className={`px-4 py-2.5 text-left text-[13px] font-semibold flex items-center justify-between border-b border-white/10 last:border-b-0 transition-colors ${
                             aspectRatio === ratio
-                              ? "bg-white text-black"
-                              : "text-white/80 hover:text-white"
+                              ? "text-white bg-white/10"
+                              : "text-white/65 hover:text-white"
                           }`}
                         >
-                          {ratio}
+                          <span>{ratio}</span>
+                          {aspectRatio === ratio && <span>✓</span>}
                         </button>
                       ))}
                     </div>
+                  )}
 
-                    <div className="flex items-center gap-2 bg-black/70 backdrop-blur-sm rounded-[10px] px-3 py-1.5 text-white text-[12px]">
-                      <span>{zoom.toFixed(1)}×</span>
+                  {/* Popover: Zoom Slider */}
+                  {cropTray === "zoom" && (
+                    <div className="pointer-events-auto self-start ml-10 flex items-center gap-2.5 bg-black/80 backdrop-blur-md rounded-[10px] px-3.5 py-2 text-white text-[12px] shadow-xl border border-white/10">
+                      <span className="tabular-nums w-8">{zoom.toFixed(1)}×</span>
                       <input
                         type="range"
                         min={1}
@@ -527,59 +652,128 @@ export function CreatePostModal() {
                         value={zoom}
                         onChange={(e) => setZoom(Number(e.target.value))}
                         aria-label="Zoom"
-                        className="w-20 accent-white"
+                        className="w-28 accent-white cursor-pointer"
                       />
                     </div>
-                  </div>
+                  )}
 
-                  {/* Multi-Photo Gallery Bar */}
-                  <div className="flex items-center gap-2 overflow-x-auto no-scrollbar bg-black/70 backdrop-blur-sm rounded-[10px] p-1.5">
-                    {items.map((it, idx) => (
-                      <div
-                        key={it.id}
-                        className={`relative w-12 h-12 rounded-[6px] overflow-hidden shrink-0 border-2 cursor-pointer ${
-                          idx === previewIdx ? "border-white" : "border-transparent opacity-70"
+                  {/* Popover: Multi-Photo Gallery Tray */}
+                  {cropTray === "gallery" && (
+                    <div
+                      onWheel={(e) => {
+                        if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                          e.currentTarget.scrollLeft += e.deltaY;
+                        }
+                      }}
+                      className="pointer-events-auto self-end max-w-full flex items-center gap-2 overflow-x-auto no-scrollbar bg-black/80 backdrop-blur-md rounded-[12px] p-2 shadow-xl border border-white/10"
+                    >
+                      {items.map((it, idx) => (
+                        <div
+                          key={it.id}
+                          className={`relative w-14 h-14 rounded-[6px] overflow-hidden shrink-0 border-2 cursor-pointer ${
+                            idx === previewIdx ? "border-white" : "border-transparent opacity-65"
+                          }`}
+                          onClick={() => setPreviewIdx(idx)}
+                        >
+                          {it.mediaType === "VIDEO" ? (
+                            <video src={it.previewUrl} muted className="w-full h-full object-cover" />
+                          ) : (
+                            <img src={it.previewUrl} alt="" className="w-full h-full object-cover" />
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              removeMediaAt(idx);
+                            }}
+                            aria-label={t.feed.delete}
+                            className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/80 text-white text-[10px] flex items-center justify-center"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                      {items.length < 10 && (
+                        <>
+                          <input
+                            ref={addMoreInputRef}
+                            type="file"
+                            accept="image/*,video/mp4,video/webm"
+                            multiple
+                            onChange={(e) => handleFiles(e.target.files, true)}
+                            className="hidden"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => addMoreInputRef.current?.click()}
+                            aria-label={t.nav.create}
+                            className="w-14 h-14 rounded-full border border-white/40 text-white text-2xl flex items-center justify-center shrink-0 hover:border-white"
+                          >
+                            +
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Bottom Corner Floating Circular Icon Buttons */}
+                  <div className="pointer-events-auto flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                      {/* Aspect Ratio Circular Button */}
+                      <button
+                        type="button"
+                        onClick={() => setCropTray((v) => (v === "ratio" ? "none" : "ratio"))}
+                        aria-label="Aspect ratio"
+                        className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors shadow-md ${
+                          cropTray === "ratio"
+                            ? "bg-white text-black"
+                            : "bg-black/75 hover:bg-black/90 text-white"
                         }`}
-                        onClick={() => setPreviewIdx(idx)}
                       >
-                        {it.mediaType === "VIDEO" ? (
-                          <video src={it.previewUrl} muted className="w-full h-full object-cover" />
-                        ) : (
-                          <img src={it.previewUrl} alt="" className="w-full h-full object-cover" />
-                        )}
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            removeMediaAt(idx);
-                          }}
-                          aria-label={t.feed.delete}
-                          className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/75 text-white text-[10px] flex items-center justify-center"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    ))}
-                    {items.length < 10 && (
-                      <>
-                        <input
-                          ref={addMoreInputRef}
-                          type="file"
-                          accept="image/*,video/mp4,video/webm"
-                          multiple
-                          onChange={(e) => handleFiles(e.target.files, true)}
-                          className="hidden"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => addMoreInputRef.current?.click()}
-                          aria-label={t.nav.create}
-                          className="w-12 h-12 rounded-[6px] border border-dashed border-white/50 text-white text-xl flex items-center justify-center shrink-0 hover:border-white"
-                        >
-                          +
-                        </button>
-                      </>
-                    )}
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <polyline points="15 3 21 3 21 9" />
+                          <polyline points="9 21 3 21 3 15" />
+                          <line x1="21" y1="3" x2="14" y2="10" />
+                          <line x1="3" y1="21" x2="10" y2="14" />
+                        </svg>
+                      </button>
+
+                      {/* Zoom Circular Button */}
+                      <button
+                        type="button"
+                        onClick={() => setCropTray((v) => (v === "zoom" ? "none" : "zoom"))}
+                        aria-label="Zoom"
+                        className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors shadow-md ${
+                          cropTray === "zoom"
+                            ? "bg-white text-black"
+                            : "bg-black/75 hover:bg-black/90 text-white"
+                        }`}
+                      >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <circle cx="11" cy="11" r="7" />
+                          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                          <line x1="11" y1="8" x2="11" y2="14" />
+                          <line x1="8" y1="11" x2="14" y2="11" />
+                        </svg>
+                      </button>
+                    </div>
+
+                    {/* Multi-Photo Gallery Circular Button */}
+                    <button
+                      type="button"
+                      onClick={() => setCropTray((v) => (v === "gallery" ? "none" : "gallery"))}
+                      aria-label="Gallery"
+                      className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors shadow-md ${
+                        cropTray === "gallery"
+                          ? "bg-white text-black"
+                          : "bg-black/75 hover:bg-black/90 text-white"
+                      }`}
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="3" width="13" height="13" rx="2" />
+                        <path d="M8 21h11a2 2 0 0 0 2-2V8" />
+                      </svg>
+                    </button>
                   </div>
                 </div>
               )}

@@ -223,14 +223,27 @@ export function FeedPostCard({ post, onDeleted }: FeedPostCardProps) {
               style={{ boxShadow: "0 4px 20px rgba(0, 0, 0, 0.4)" }}
             >
               {isAuthor ? (
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={handleDeletePost}
-                  className="flex items-center w-full h-[50px] px-4 rounded-[8px] text-[15px] leading-[18px] font-semibold text-[var(--ig-destructive)] hover:bg-[var(--ig-hover-bg)] transition-colors"
-                >
-                  {t.feed.delete}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setOptionsOpen(false);
+                      openPostModal(post.id);
+                    }}
+                    className="flex items-center w-full h-[50px] px-4 rounded-[8px] text-[15px] leading-[18px] font-medium text-[var(--ig-primary-text)] hover:bg-[var(--ig-hover-bg)] transition-colors"
+                  >
+                    {t.auth.editPost}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={handleDeletePost}
+                    className="flex items-center w-full h-[50px] px-4 rounded-[8px] text-[15px] leading-[18px] font-semibold text-[var(--ig-destructive)] hover:bg-[var(--ig-hover-bg)] transition-colors"
+                  >
+                    {t.feed.delete}
+                  </button>
+                </>
               ) : (
                 <>
                   <button

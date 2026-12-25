@@ -77,6 +77,8 @@ model User {
   closeFriendOf     CloseFriend[]             @relation("CloseFriendTarget")
   blockedUsers      BlockedUser[]             @relation("BlockerUser")
   blockedByUsers    BlockedUser[]             @relation("BlockedTarget")
+  sentFollowReqs    FollowRequest[]           @relation("FollowReqSender")
+  recvFollowReqs    FollowRequest[]           @relation("FollowReqTarget")
 
   @@index([username])
   @@index([fullName])
@@ -375,4 +377,30 @@ model BlockedUser {
   @@index([blockerId])
   @@index([blockedId])
   @@map("blocked_users")
+}
+
+model EmailVerificationCode {
+  id        String   @id @default(cuid())
+  email     String
+  code      String
+  expiresAt DateTime @map("expires_at")
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([email, createdAt(sort: Desc)])
+  @@map("email_verification_codes")
+}
+
+model FollowRequest {
+  id          String   @id @default(cuid())
+  requesterId String   @map("requester_id")
+  targetId    String   @map("target_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  requester User @relation("FollowReqSender", fields: [requesterId], references: [id], onDelete: Cascade)
+  target    User @relation("FollowReqTarget", fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, targetId])
+  @@index([targetId, createdAt(sort: Desc)])
+  @@map("follow_requests")
 }

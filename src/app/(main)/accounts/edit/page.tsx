@@ -14,7 +14,7 @@ type GenderKey = "female" | "male" | "custom" | "prefer_not_to_say";
 
 export default function EditProfilePage() {
   const router = useRouter();
-  const { user, authLoading, t, refreshMe } = useApp();
+  const { user, authLoading, t, locale, refreshMe } = useApp();
   const fileRef = useRef<HTMLInputElement>(null);
   const genderBoxRef = useRef<HTMLDivElement>(null);
 
@@ -34,6 +34,75 @@ export default function EditProfilePage() {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [initialSnapshot, setInitialSnapshot] = useState("");
+
+  // Change password state
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [changingPwd, setChangingPwd] = useState(false);
+  const [pwdError, setPwdError] = useState("");
+  const [pwdSuccess, setPwdSuccess] = useState("");
+
+  // Delete account state
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deletingAcc, setDeletingAcc] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
+  const handleDeleteAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDeleteError("");
+    setDeletingAcc(true);
+    try {
+      const res = await fetch("/api/auth/delete-account", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: deletePassword, locale }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setDeleteError(data.error || t.auth.deleteAccountTitle);
+        return;
+      }
+      await refreshMe();
+      router.push("/login");
+    } catch {
+      setDeleteError(t.auth.deleteAccountTitle);
+    } finally {
+      setDeletingAcc(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdError("");
+    setPwdSuccess("");
+    if (newPassword !== confirmPassword) {
+      setPwdError(t.auth.passwordMismatch);
+      return;
+    }
+    setChangingPwd(true);
+    try {
+      const res = await fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword, locale }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPwdError(data.error || t.auth.changePasswordTitle);
+        return;
+      }
+      setPwdSuccess(t.auth.changePasswordSuccess);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+    } catch {
+      setPwdError(t.auth.changePasswordTitle);
+    } finally {
+      setChangingPwd(false);
+    }
+  };
 
   useEffect(() => {
     if (!authLoading && !user) {
@@ -478,6 +547,132 @@ export default function EditProfilePage() {
           )}
         </div>
       </form>
+
+      {/* Change Password Section */}
+      <form
+        onSubmit={handleChangePassword}
+        className="mt-10 pt-8 border-t border-[var(--ig-separator)] space-y-4"
+      >
+        <h2 className="text-[16px] font-bold text-[var(--ig-primary-text)]">
+          {t.auth.changePasswordTitle}
+        </h2>
+        <input
+          type="password"
+          autoComplete="current-password"
+          value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)}
+          placeholder={t.auth.currentPassword}
+          required
+          className="w-full h-[46px] px-4 rounded-[12px] border border-[var(--ig-stroke)] bg-[var(--ig-elevated-bg)]/45 text-[14px] outline-none focus:border-[var(--ig-primary-text)] transition-colors"
+        />
+        <input
+          type="password"
+          autoComplete="new-password"
+          value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)}
+          placeholder={t.auth.newPasswordPlaceholder}
+          required
+          minLength={6}
+          className="w-full h-[46px] px-4 rounded-[12px] border border-[var(--ig-stroke)] bg-[var(--ig-elevated-bg)]/45 text-[14px] outline-none focus:border-[var(--ig-primary-text)] transition-colors"
+        />
+        <input
+          type="password"
+          autoComplete="new-password"
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          placeholder={t.auth.confirmNewPassword}
+          required
+          minLength={6}
+          className="w-full h-[46px] px-4 rounded-[12px] border border-[var(--ig-stroke)] bg-[var(--ig-elevated-bg)]/45 text-[14px] outline-none focus:border-[var(--ig-primary-text)] transition-colors"
+        />
+        {pwdError && (
+          <p className="text-[13px] text-[var(--ig-destructive)]">{pwdError}</p>
+        )}
+        {pwdSuccess && (
+          <p className="text-[13px] text-emerald-500 font-medium">{pwdSuccess}</p>
+        )}
+        <button
+          type="submit"
+          disabled={changingPwd || !currentPassword || newPassword.length < 6 || !confirmPassword}
+          className="w-full h-[44px] rounded-[12px] bg-[var(--ig-primary-button)] hover:bg-[var(--ig-primary-button-hover)] disabled:opacity-45 text-white text-[14px] font-semibold transition-colors"
+        >
+          {changingPwd ? t.auth.changingPassword : t.auth.changePasswordBtn}
+        </button>
+      </form>
+
+      {/* Danger Zone: Delete Account */}
+      <div className="mt-10 pt-8 border-t border-[var(--ig-separator)] space-y-3">
+        <h2 className="text-[16px] font-bold text-[var(--ig-destructive)]">
+          {t.auth.deleteAccountTitle}
+        </h2>
+        <p className="text-[13px] leading-[18px] text-[var(--ig-secondary-text)]">
+          {t.auth.deleteAccountDesc}
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            setDeletePassword("");
+            setDeleteError("");
+            setDeleteOpen(true);
+          }}
+          className="w-full h-[44px] rounded-[12px] border border-[var(--ig-destructive)]/60 text-[var(--ig-destructive)] hover:bg-[var(--ig-destructive)]/10 text-[14px] font-semibold transition-colors"
+        >
+          {t.auth.deleteAccountBtn}
+        </button>
+      </div>
+
+      {/* Delete Account Confirmation Dialog */}
+      {deleteOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[70] bg-[var(--ig-overlay)] flex items-center justify-center p-4"
+          onClick={() => setDeleteOpen(false)}
+        >
+          <form
+            onSubmit={handleDeleteAccount}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[380px] rounded-[16px] bg-[var(--ig-elevated-bg)] p-6 space-y-4 shadow-2xl"
+          >
+            <h3 className="text-[17px] font-bold text-center text-[var(--ig-primary-text)]">
+              {t.auth.deleteAccountConfirmTitle}
+            </h3>
+            <p className="text-[13px] text-center text-[var(--ig-secondary-text)] leading-[18px]">
+              {t.auth.deleteAccountDesc}
+            </p>
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={deletePassword}
+              onChange={(e) => setDeletePassword(e.target.value)}
+              placeholder={t.auth.currentPassword}
+              required
+              className="w-full h-[44px] px-3.5 rounded-[10px] border border-[var(--ig-stroke)] bg-[var(--ig-primary-bg)] text-[14px] outline-none"
+            />
+            {deleteError && (
+              <p className="text-[13px] text-center text-[var(--ig-destructive)]">
+                {deleteError}
+              </p>
+            )}
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteOpen(false)}
+                className="flex-1 h-[40px] rounded-[10px] bg-[var(--ig-secondary-bg)] text-[14px] font-semibold"
+              >
+                {t.feed.cancel}
+              </button>
+              <button
+                type="submit"
+                disabled={deletingAcc || !deletePassword}
+                className="flex-1 h-[40px] rounded-[10px] bg-[var(--ig-destructive)] text-white text-[14px] font-semibold disabled:opacity-45"
+              >
+                {deletingAcc ? t.auth.deletingAccount : t.auth.deleteAccountConfirmBtn}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Official Centered 302px "更换头像" Action Dialog */}
       {photoModalOpen && (
