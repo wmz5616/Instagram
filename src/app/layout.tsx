@@ -3,7 +3,6 @@ import { cookies } from "next/headers";
 import { AppProvider } from "@/context/AppContext";
 import { DEFAULT_LOCALE, isValidLocale, type Locale } from "@/i18n";
 import { findOfficialLanguage } from "@/lib/settings-catalog";
-import { getCurrentUser } from "@/lib/auth";
 import PwaRegister from "@/components/PwaRegister";
 import "./globals.css";
 
@@ -41,24 +40,15 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const [cookieStore, currentUser] = await Promise.all([
-    cookies(),
-    getCurrentUser().catch(() => null),
-  ]);
+  const cookieStore = await cookies();
 
   const cookieTheme = cookieStore.get("ig_theme")?.value;
-  const userTheme = currentUser?.themePreference;
   const initialTheme: "light" | "dark" =
-    userTheme === "light" || userTheme === "dark"
-      ? userTheme
-      : cookieTheme === "light" || cookieTheme === "dark"
-      ? cookieTheme
-      : "dark";
+    cookieTheme === "light" || cookieTheme === "dark" ? cookieTheme : "dark";
 
   const cookieLangCode = cookieStore.get("ig_lang")?.value;
   const cookieLocale = cookieStore.get("ig_locale")?.value;
   const rawLang =
-    currentUser?.languagePreference ||
     cookieLangCode ||
     (isValidLocale(cookieLocale) ? cookieLocale : DEFAULT_LOCALE);
   const langItem = findOfficialLanguage(rawLang);
@@ -68,25 +58,15 @@ export default async function RootLayout({
   const cookiePlatform = cookieStore.get("ig_platform")?.value;
   const initialPlatform: "ios" | "web" = cookiePlatform === "ios" ? "ios" : "web";
 
-  const userSettings = (currentUser?.settingsJson || {}) as Record<string, unknown>;
-  const initialReduceMotion = Boolean(userSettings.reduceMotion);
-
   return (
     <html
       lang={initialLanguageCode}
       data-theme={initialTheme}
       data-platform={initialPlatform}
-      data-reduce-motion={initialReduceMotion ? "true" : undefined}
       suppressHydrationWarning
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: PLATFORM_INIT_SCRIPT }} />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link
-          href="https://fonts.googleapis.com/css2?family=Grand+Hotel&display=swap"
-          rel="stylesheet"
-        />
       </head>
       <body>
         <PwaRegister />
