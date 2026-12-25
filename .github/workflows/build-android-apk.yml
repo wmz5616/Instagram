@@ -33,7 +33,8 @@ jobs:
 
       - name: Apply Instagram launcher icons
         run: |
-          for dir in android-shell/android/app/src/main/res/mipmap-*; do
+          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            dir="android-shell/android/app/src/main/res/mipmap-$density"
             if [ -d "$dir" ]; then
               cp public/icons/icon-512.png "$dir/ic_launcher.png"
               cp public/icons/icon-512.png "$dir/ic_launcher_round.png"
