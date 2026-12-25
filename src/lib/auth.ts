@@ -84,7 +84,7 @@ export async function addSavedAccountId(userId: string): Promise<void> {
   });
 }
 
-export async function setSessionCookie(userId: string): Promise<void> {
+export async function setSessionCookie(userId: string): Promise<string> {
   const [token, cookieStore, isHttps] = await Promise.all([
     createSessionToken(userId),
     cookies(),
@@ -100,6 +100,7 @@ export async function setSessionCookie(userId: string): Promise<void> {
   });
 
   await addSavedAccountId(userId);
+  return token;
 }
 
 export async function clearSessionCookie(): Promise<void> {
@@ -115,7 +116,16 @@ export async function clearSessionCookie(): Promise<void> {
 
 export async function getCurrentUserId(): Promise<string | null> {
   const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+  let token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+
+  if (!token) {
+    const headerStore = await headers();
+    const authHeader = headerStore.get("authorization") || "";
+    if (authHeader.startsWith("Bearer ")) {
+      token = authHeader.slice(7).trim();
+    }
+  }
+
   if (!token) return null;
   return verifySessionToken(token);
 }

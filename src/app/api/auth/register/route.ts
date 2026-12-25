@@ -102,8 +102,8 @@ export async function POST(req: Request) {
       data: { used: true },
     });
 
-    await setSessionCookie(user.id);
-    return NextResponse.json({ user }, { status: 201 });
+    const token = await setSessionCookie(user.id);
+    return NextResponse.json({ token, user }, { status: 201 });
   } catch (err) {
     return handlePrismaRouteError(err, getAuthError(locale, "REGISTRATION_FAILED"));
   }
