@@ -1,6 +1,7 @@
 import { promises as fs } from "fs";
 import path from "path";
 import crypto from "crypto";
+import { UTApi } from "uploadthing/server";
 
 export type UploadFolder = "avatars" | "posts" | "stories" | "reels" | "messages";
 
@@ -168,7 +169,34 @@ async function s3Request(
   }
 }
 
+function extractUploadThingKey(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    if (
+      parsed.hostname.endsWith(".ufs.sh") ||
+      parsed.hostname === "utfs.io" ||
+      parsed.hostname.endsWith(".utfs.io")
+    ) {
+      const match = parsed.pathname.match(/\/f\/([^/?#]+)/);
+      return match ? match[1] : null;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export async function removeUploadedFile(url: string): Promise<void> {
+  const utKey = extractUploadThingKey(url);
+  if (utKey && process.env.UPLOADTHING_TOKEN) {
+    try {
+      const utapi = new UTApi();
+      await utapi.deleteFiles(utKey);
+    } catch {
+      // Ignore UploadThing cleanup errors
+    }
+    return;
+  }
   const s3Cfg = process.env.STORAGE_DRIVER === "s3" ? getS3Config() : null;
   if (s3Cfg && url.startsWith(`${s3Cfg.publicUrl}/`)) {
     const key = url.slice(s3Cfg.publicUrl.length + 1);

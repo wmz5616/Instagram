@@ -4,6 +4,7 @@ import React, { useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
+import { uploadMedia } from "@/lib/upload-client";
 import {
   MessengerIcon,
   ExpandWindowIcon,
@@ -172,16 +173,8 @@ export function FloatingMessagesPill() {
     setSending(true);
     setSendError(null);
     try {
-      const form = new FormData();
-      form.append("folder", "messages");
-      form.append("file", file);
-      const up = await fetch("/api/upload", { method: "POST", body: form });
-      if (!up.ok) {
-        setSendError(t.createModal.uploadFailed);
-        return;
-      }
-      const data = await up.json();
-      const url: string | undefined = data.file?.url || data.url;
+      const data = await uploadMedia("messages", file);
+      const url: string | undefined = data.file?.url;
       if (!url) {
         setSendError(t.createModal.uploadFailed);
         return;

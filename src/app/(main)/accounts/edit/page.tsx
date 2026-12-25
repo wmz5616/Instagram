@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
+import { uploadMedia } from "@/lib/upload-client";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import { IgSwitch } from "@/components/settings/IgSwitch";
 import {
@@ -201,20 +202,14 @@ export default function EditProfilePage() {
     setPhotoModalOpen(false);
     setUploadingAvatar(true);
     try {
-      const fd = new FormData();
-      fd.append("folder", "avatars");
-      fd.append("file", file);
-      const res = await fetch("/api/upload", { method: "POST", body: fd });
-      if (res.ok) {
-        const data = await res.json();
-        setAvatarUrl(data.file.url);
-        await fetch("/api/users/profile", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ avatarUrl: data.file.url }),
-        });
-        await refreshMe();
-      }
+      const data = await uploadMedia("avatars", file);
+      setAvatarUrl(data.file.url);
+      await fetch("/api/users/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ avatarUrl: data.file.url }),
+      });
+      await refreshMe();
     } finally {
       setUploadingAvatar(false);
       e.target.value = "";

@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from "react";
 import { useApp } from "@/context/AppContext";
+import { uploadMedia } from "@/lib/upload-client";
 import { useModalEffect } from "@/hooks/useModalEffect";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import { IgSwitch } from "@/components/settings/IgSwitch";
@@ -243,8 +244,6 @@ export function CreatePostModal() {
     setError("");
 
     try {
-      const formData = new FormData();
-      formData.append("folder", mode === "story" ? "stories" : "posts");
       const filesToUpload = await Promise.all(
         items.map((it, idx) =>
           mode === "post" && idx === previewIdx
@@ -254,17 +253,10 @@ export function CreatePostModal() {
             : Promise.resolve(it.file)
         )
       );
-      filesToUpload.forEach((f) => formData.append("file", f));
-
-      const uploadRes = await fetch("/api/upload", {
-        method: "POST",
-        body: formData,
-      });
-      if (!uploadRes.ok) {
-        const errData = await uploadRes.json().catch(() => ({}));
-        throw new Error(errData.error || t.createModal.uploadFailed);
-      }
-      const { files } = await uploadRes.json();
+      const { files } = await uploadMedia(
+        mode === "story" ? "stories" : "posts",
+        filesToUpload
+      );
 
       if (mode === "story") {
         const storyRes = await fetch("/api/stories", {
