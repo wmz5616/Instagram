@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
@@ -47,6 +47,8 @@ export default function LoginPage() {
 
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const identifierRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [forgotNotice, setForgotNotice] = useState(false);
@@ -122,6 +124,12 @@ export default function LoginPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const actualIdentifier = (identifierRef.current?.value ?? identifier).trim();
+    const actualPassword = passwordRef.current?.value ?? password;
+    if (!actualIdentifier || !actualPassword) {
+      setError(t.auth.invalidCredentials);
+      return;
+    }
     setError("");
     setForgotNotice(false);
     setSubmitting(true);
@@ -129,7 +137,7 @@ export default function LoginPage() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier: identifier.trim(), password, locale }),
+        body: JSON.stringify({ identifier: actualIdentifier, password: actualPassword, locale }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -387,24 +395,28 @@ export default function LoginPage() {
 
               <form onSubmit={handleSubmit} className="space-y-3">
                 <input
+                  ref={identifierRef}
                   id="login-identifier"
                   name="username"
                   autoComplete="username"
                   type="text"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
+                  onBlur={(e) => setIdentifier(e.currentTarget.value)}
                   placeholder={t.auth.usernameOrEmail}
                   className="w-full h-[52px] px-4 rounded-[12px] border border-[var(--ig-stroke)] bg-[var(--ig-primary-bg)]/70 text-[15px] outline-none focus:border-[var(--ig-primary-text)] transition-colors"
                 />
 
                 <div className="relative">
                   <input
+                    ref={passwordRef}
                     id="login-password"
                     name="password"
                     autoComplete="current-password"
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    onBlur={(e) => setPassword(e.currentTarget.value)}
                     placeholder={t.auth.password}
                     className="w-full h-[52px] pl-4 pr-16 rounded-[12px] border border-[var(--ig-stroke)] bg-[var(--ig-primary-bg)]/70 text-[15px] outline-none focus:border-[var(--ig-primary-text)] transition-colors"
                   />
@@ -421,7 +433,7 @@ export default function LoginPage() {
 
                 <button
                   type="submit"
-                  disabled={submitting || !identifier.trim() || !password}
+                  disabled={submitting}
                   className="w-full h-[44px] mt-1 rounded-full bg-[#0064E0] hover:bg-[#0057C2] text-white text-[15px] font-semibold transition-colors disabled:opacity-50"
                 >
                   {submitting ? t.auth.loggingIn : t.auth.login}
