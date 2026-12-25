@@ -44,7 +44,7 @@ export default async function RootLayout({
 
   const cookieTheme = cookieStore.get("ig_theme")?.value;
   const initialTheme: "light" | "dark" =
-    cookieTheme === "light" || cookieTheme === "dark" ? cookieTheme : "dark";
+    cookieTheme === "light" || cookieTheme === "dark" ? cookieTheme : "light";
 
   const cookieLangCode = cookieStore.get("ig_lang")?.value;
   const cookieLocale = cookieStore.get("ig_locale")?.value;

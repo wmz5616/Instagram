@@ -89,7 +89,7 @@ interface AppProviderProps {
 
 export function AppProvider({
   children,
-  initialTheme = "dark",
+  initialTheme = "light",
   initialLocale = DEFAULT_LOCALE,
   initialLanguageCode = DEFAULT_LOCALE,
   initialPlatform = "web",

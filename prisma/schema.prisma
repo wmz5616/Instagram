@@ -49,7 +49,7 @@ model User {
   isVerified             Boolean  @default(false) @map("is_verified")
   isPrivate              Boolean  @default(false) @map("is_private")
   gender                 String?
-  themePreference        String   @default("dark") @map("theme_preference")
+  themePreference        String   @default("light") @map("theme_preference")
   languagePreference     String   @default("zh-CN") @map("language_preference")
   showThreadsBadge       Boolean  @default(true) @map("show_threads_badge")
   isAiProfile            Boolean  @default(false) @map("is_ai_profile")
