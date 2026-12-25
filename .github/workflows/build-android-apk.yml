@@ -1,0 +1,55 @@
+name: Build Android APK (Capacitor)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Install Capacitor dependencies
+        working-directory: android-shell
+        run: npm install
+
+      - name: Generate Android project
+        working-directory: android-shell
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Apply Instagram launcher icons
+        run: |
+          for dir in android-shell/android/app/src/main/res/mipmap-*; do
+            if [ -d "$dir" ]; then
+              cp public/icons/icon-512.png "$dir/ic_launcher.png"
+              cp public/icons/icon-512.png "$dir/ic_launcher_round.png"
+              cp public/icons/icon-512.png "$dir/ic_launcher_foreground.png"
+            fi
+          done
+
+      - name: Build Debug APK
+        working-directory: android-shell/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Rename and upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Instagram-Android-APK
+          path: android-shell/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

@@ -11,3 +11,9 @@ next-env.d.ts
 /public/uploads/stories/
 /public/uploads/messages/
 /public/uploads/avatars/
+/mobile/node_modules
+/mobile/.expo
+/mobile/dist
+/mobile/web-build
+/android-shell/node_modules
+/android-shell/android
