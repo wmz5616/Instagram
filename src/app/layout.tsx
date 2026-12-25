@@ -4,11 +4,16 @@ import { AppProvider } from "@/context/AppContext";
 import { DEFAULT_LOCALE, isValidLocale, type Locale } from "@/i18n";
 import { findOfficialLanguage } from "@/lib/settings-catalog";
 import { getCurrentUser } from "@/lib/auth";
+import PwaRegister from "@/components/PwaRegister";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Instagram",
   description: "Share photos, stories, reels, and messages with friends.",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    apple: "/icons/apple-touch-icon.png",
+  },
   appleWebApp: {
     capable: true,
     title: "Instagram",
@@ -84,6 +89,7 @@ export default async function RootLayout({
         />
       </head>
       <body>
+        <PwaRegister />
         <AppProvider
           initialTheme={initialTheme}
           initialLocale={initialLocale}

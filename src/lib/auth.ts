@@ -30,7 +30,7 @@ export async function createSessionToken(userId: string): Promise<string> {
   return new SignJWT({ sub: userId })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime("30d")
+    .setExpirationTime("7d")
     .sign(getSecretKey());
 }
 
@@ -96,7 +96,7 @@ export async function setSessionCookie(userId: string): Promise<void> {
     sameSite: "lax",
     secure: isHttps,
     path: "/",
-    maxAge: 60 * 60 * 24 * 30,
+    maxAge: 60 * 60 * 24 * 7,
   });
 
   await addSavedAccountId(userId);
