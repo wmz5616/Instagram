@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
 import { fmt } from "@/i18n";
 import { UserAvatar } from "@/components/common/UserAvatar";
@@ -15,6 +16,7 @@ interface SuggestionUser extends UserSummary {
 }
 
 export function RightSidebar() {
+  const router = useRouter();
   const { user, feedVersion, t } = useApp();
   const [suggestions, setSuggestions] = useState<SuggestionUser[]>([]);
   const [loading, setLoading] = useState(true);
@@ -29,7 +31,10 @@ export function RightSidebar() {
   }, [user?.id, feedVersion]);
 
   const toggleFollow = async (username: string) => {
-    if (!user) return;
+    if (!user) {
+      router.push("/login");
+      return;
+    }
     setSuggestions((prev) =>
       prev.map((s) =>
         s.username === username ? { ...s, isFollowing: !s.isFollowing } : s

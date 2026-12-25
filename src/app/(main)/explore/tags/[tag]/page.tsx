@@ -17,7 +17,7 @@ import type { PostDTO } from "@/types/instagram";
 export default function HashtagExplorePage() {
   const params = useParams();
   const rawTag = typeof params?.tag === "string" ? decodeURIComponent(params.tag) : "";
-  const { t } = useApp();
+  const { user, openPostModal, t } = useApp();
 
   const [posts, setPosts] = useState<PostDTO[]>([]);
   const [loading, setLoading] = useState(true);
@@ -79,7 +79,13 @@ export default function HashtagExplorePage() {
               <button
                 key={post.id}
                 type="button"
-                onClick={() => setActivePostId(post.id)}
+                onClick={() => {
+                  if (!user) {
+                    openPostModal(post.id);
+                    return;
+                  }
+                  setActivePostId(post.id);
+                }}
                 className="group relative aspect-square bg-[var(--ig-secondary-bg)] overflow-hidden"
               >
                 {first.mediaType === "VIDEO" ? (

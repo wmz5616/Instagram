@@ -308,30 +308,58 @@ export function AppProvider({
 
   const t = useMemo(() => getMessages(locale), [locale]);
 
-  const toggleDrawer = useCallback((drawer: "search" | "notifications") => {
-    setActiveDrawer((prev) => (prev === drawer ? null : drawer));
-  }, []);
+  const toggleDrawer = useCallback(
+    (drawer: "search" | "notifications") => {
+      if (drawer === "notifications" && !user) {
+        router.push("/login");
+        return;
+      }
+      setActiveDrawer((prev) => (prev === drawer ? null : drawer));
+    },
+    [user, router]
+  );
 
-  const openCreateModal = useCallback((mode: "post" | "story" = "post") => {
-    setCreateModalMode(mode);
-    setCreateModalOpen(true);
-  }, []);
+  const openCreateModal = useCallback(
+    (mode: "post" | "story" = "post") => {
+      if (!user) {
+        router.push("/login");
+        return;
+      }
+      setCreateModalMode(mode);
+      setCreateModalOpen(true);
+    },
+    [user, router]
+  );
 
   const closeCreateModal = useCallback(() => {
     setCreateModalOpen(false);
   }, []);
 
-  const openPostModal = useCallback((postId: string) => {
-    setActivePostModalId(postId);
-  }, []);
+  const openPostModal = useCallback(
+    (postId: string) => {
+      if (!user) {
+        router.push("/login");
+        return;
+      }
+      setActivePostModalId(postId);
+    },
+    [user, router]
+  );
 
   const closePostModal = useCallback(() => {
     setActivePostModalId(null);
   }, []);
 
-  const openShareModal = useCallback((post: PostDTO) => {
-    setSharePostTarget(post);
-  }, []);
+  const openShareModal = useCallback(
+    (post: PostDTO) => {
+      if (!user) {
+        router.push("/login");
+        return;
+      }
+      setSharePostTarget(post);
+    },
+    [user, router]
+  );
 
   const closeShareModal = useCallback(() => {
     setSharePostTarget(null);

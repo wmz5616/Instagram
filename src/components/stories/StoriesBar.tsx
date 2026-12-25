@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
 import { UserAvatar } from "@/components/common/UserAvatar";
 import { ChevronLeftIcon, ChevronRightIcon } from "@/components/icons/InstagramIcons";
@@ -8,6 +9,7 @@ import { StoryViewer } from "./StoryViewer";
 import type { StoryGroupDTO } from "@/types/instagram";
 
 export function StoriesBar() {
+  const router = useRouter();
   const { user, openCreateModal, storyVersion, t } = useApp();
   const [groups, setGroups] = useState<StoryGroupDTO[]>([]);
   const [loading, setLoading] = useState(true);
@@ -108,7 +110,13 @@ export function StoriesBar() {
                   size={74}
                   hasStory
                   hasUnreadStory={group.hasUnread}
-                  onClick={() => setViewerIndex(idx)}
+                  onClick={() => {
+                    if (!user) {
+                      router.push("/login");
+                      return;
+                    }
+                    setViewerIndex(idx);
+                  }}
                 />
                 {isMe && (
                   <button
@@ -126,7 +134,13 @@ export function StoriesBar() {
               </div>
               <button
                 type="button"
-                onClick={() => setViewerIndex(idx)}
+                onClick={() => {
+                  if (!user) {
+                    router.push("/login");
+                    return;
+                  }
+                  setViewerIndex(idx);
+                }}
                 className={`text-[13px] leading-[18px] truncate w-full text-center ${
                   group.hasUnread
                     ? "text-[var(--ig-primary-text)]"
